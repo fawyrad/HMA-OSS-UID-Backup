@@ -38,6 +38,13 @@ done
 for NAME in classes.dex zygisk/arm64-v8a.so module.prop; do
     mv -f "$MODULE/$NAME.uid-next" "$MODULE/$NAME"
 done
+if [ -f "$SOURCE/payload/zygisk/libc++_shared.so" ]; then
+    cp "$SOURCE/payload/zygisk/libc++_shared.so" "$MODULE/zygisk/libc++_shared.so.uid-next"
+    chmod 0644 "$MODULE/zygisk/libc++_shared.so.uid-next"
+    chown 0:0 "$MODULE/zygisk/libc++_shared.so.uid-next"
+    chcon u:object_r:system_file:s0 "$MODULE/zygisk/libc++_shared.so.uid-next" 2>/dev/null || true
+    mv -f "$MODULE/zygisk/libc++_shared.so.uid-next" "$MODULE/zygisk/libc++_shared.so"
+fi
 echo '集成后端已更新，原有 v3 UID 开关状态保留。'
 echo '请重启手机一次；UID 过滤默认开启，已有手动开关设置继续保留。'
 echo "原后端和配置已备份：$BACKUP"

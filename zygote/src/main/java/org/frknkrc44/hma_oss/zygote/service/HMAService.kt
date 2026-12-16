@@ -417,7 +417,7 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
         replacement: ReplacementItem,
     ): ReplacementItem? {
         fun byInstance(clazz: KClass<*>) =
-            frameworkHooks.first { clazz.isInstance(it) }
+            frameworkHooks.firstOrNull { clazz.isInstance(it) }
 
         return when (preset.name) {
             InputMethodPreset.NAME -> byInstance(ImmHook::class)

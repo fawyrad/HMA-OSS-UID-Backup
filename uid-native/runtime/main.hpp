@@ -27,4 +27,5 @@ private:
     JNIEnv *env = nullptr;
     jclass entrypoint = nullptr;
     HmaUidFilter uidFilter;
+    bool fusefixerTarget = false;
 };

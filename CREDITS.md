@@ -16,3 +16,6 @@
 
 - [longze777/UID-](https://github.com/longze777/UID-) — UID component reference
 - [Moderate-Qi](https://github.com/Moderate-Qi) — UID integration, manager migration and enhanced documentation
+- [5ec1cff/FuseFixer](https://github.com/5ec1cff/FuseFixer) — MediaProvider FUSE hook
+- [Dobby](https://github.com/jmpews/Dobby) — inline hook engine
+- xiaoman — 5.2 naming and author update

@@ -98,7 +98,7 @@ jobs:
             --native uid-native/build/arm64-v8a.so \
             --helper publication/manager-migration/dex/classes.dex \
             --certificate release-input/manager-cert.der \
-            --output publication-output/HMA-OSS-oss-179-UID-5.1.zip
+            --output publication-output/HMA-OSS-179-UID-5.2.zip
           ls -l publication-output
 
       - name: Diagnostics
@@ -129,7 +129,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: hma-oss-uid-5.1
+          name: hma-oss-uid-5.2
           path: |
             publication-output/*.zip
             app/build/outputs/apk/release/*.apk

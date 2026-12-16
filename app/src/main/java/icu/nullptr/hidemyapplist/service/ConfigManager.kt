@@ -125,6 +125,17 @@ object ConfigManager {
             saveConfig()
         }
 
+    /**
+     * Package name of the input method reported by the input method preset.
+     * null means automatic selection.
+     */
+    var inputMethodPresetPackage: String?
+        get() = config.inputMethodPresetPackage
+        set(value) {
+            config.inputMethodPresetPackage = value
+            saveConfig()
+        }
+
     var defaultConfigUidFilterOptOut: Boolean
         get() = config.defaultConfigUidFilterOptOut
         set(value) {

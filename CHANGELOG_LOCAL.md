@@ -1,5 +1,28 @@
 # 增强更新记录
 
+## HMA-OSS-179 UID 5.2
+
+- 模块名改为 `HMA-OSS-179 UID 5.2`，作者加入 `xiaoman`。
+- 管理器、后端与模块版本统一为 `HMA-OSS-179 UID 5.2` / `HMA-OSS-179-UID-5.2`，versionCode 7304802。
+- 功能沿用 5.1 + 输入法预设 + FuseFixer r38 合并版。
+
+## HMA-OSS-oss-179-UID-5.1-FuseFixer
+
+基于 `HMA-OSS-oss-179-UID-5.1`（含输入法预设二改）合并 FuseFixer r38。
+
+- 把 FuseFixer 的 MediaProvider FUSE hook 编入 HMA 的 ARM64 Zygisk 原生加载器，仍只保留一个模块和一个 `zygisk/arm64-v8a.so`。
+- 仅对 MediaProvider 进程启动 FuseFixer watcher；其它进程仍按 HMA 原有流程工作。为保证 hook 线程存活，MediaProvider 进程不再卸载本模块库。
+- FuseFixer 使用 Dobby 做 inline hook，并保留按 `DT_SONAME` 识别 APK 内嵌 `libfuse_jni.so` 的修复；Android 12 以下跳过 FuseFixer。
+- 管理器内嵌的 UID 后端同步换成合并后的原生库，避免从管理器“安装/更新集成后端”时把 FuseFixer 覆盖掉。
+- 模块名、管理器版本和 module.prop 统一更新为 `HMA-OSS-oss-179-UID-5.1-FuseFixer` / `versionCode 7304801`。
+
+## 输入法伪装值可选
+
+- 在“设置预设 → 输入法”中新增伪装值选择：点击 `DEFAULT_INPUT_METHOD` 一项，可从本机已安装的输入法中选择厂商预置输入法作为返回值，也可保持“自动（推荐）”。
+- 自动模式不再固定返回 Gboard：优先选择对目标应用可见、真实存在的系统/厂商输入法，修复隐藏第三方输入法后 Duck Detector / Mapl 报告“Gboard 在系统内不存在”的问题。
+- 若所选输入法对目标应用隐藏，运行时会自动改用其他可见输入法；选择第三方输入法时提示仍可能被检测为风险，建议改用厂商预置输入法。
+- 配置版本升级至 96，新增 `inputMethodPresetPackage` 字段；旧配置和备份缺少该字段时仍按自动模式处理。
+
 ## HMA-OSS-oss-179-UID-5.1
 
 基于 HMA-OSS 官方 `future` 分支提交 `5ccb9a7d72e8c9b92eab2fdb107d9b5ef4b1d736`（含正式版 `oss-179`）构建。

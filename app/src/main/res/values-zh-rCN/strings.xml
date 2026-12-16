@@ -151,6 +151,18 @@
     <string name="settings_preset_accessibility">无障碍功能</string>
     <string name="settings_preset_dev_options">开发者选项</string>
     <string name="settings_preset_input_method">输入法</string>
+    <string name="input_method_preset_choose">选择要伪装的输入法</string>
+    <string name="input_method_preset_choose_summary">请选择目标应用可见的已安装输入法；厂商预置输入法更不容易被判定为风险。</string>
+    <string name="input_method_preset_auto">自动（推荐）</string>
+    <string name="input_method_preset_vendor">厂商预置</string>
+    <string name="input_method_preset_system">系统</string>
+    <string name="input_method_preset_third_party">第三方</string>
+    <string name="input_method_preset_third_party_warning">第三方输入法仍可能被检测为风险，建议选择厂商预置输入法。</string>
+    <string name="input_method_preset_missing">未安装：%1$s</string>
+    <string name="input_method_preset_tip">点击“默认输入法”一项选择伪装值</string>
+    <string name="settings_input_method_preset">输入法预设显示为</string>
+    <string name="settings_input_method_preset_summary">选择启用输入法预设的应用看到的输入法，不改变实际使用的输入法。</string>
+    <string name="input_method_preset_auto_system">自动选择已安装的系统输入法</string>
     <!-- Settings templates -->
     <string name="settings_templates_database">设置数据库</string>
     <string name="settings_templates_name">设置名称</string>

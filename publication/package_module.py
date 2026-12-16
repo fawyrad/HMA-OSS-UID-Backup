@@ -20,6 +20,9 @@ template=root/'publication/module-template'
 files={f.relative_to(template).as_posix():f.read_bytes() for f in template.rglob('*') if f.is_file()}
 files.update({'classes.dex':backend,'manager.apk':a.manager.read_bytes(),'zygisk/arm64-v8a.so':a.native.read_bytes(),'module.prop':metadata,
               'migration/helper.dex':a.helper.read_bytes(),'migration/manager-cert.der':a.certificate.read_bytes()})
+libcxx = a.native.parent / 'libc++_shared.so'
+if libcxx.exists():
+    files['zygisk/libc++_shared.so'] = libcxx.read_bytes()
 verify='''# Resource checks consumed by the installer.
 ui_print "- Verify module resources"
 do_verify() {

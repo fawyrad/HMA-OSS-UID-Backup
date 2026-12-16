@@ -14,15 +14,18 @@ with zipfile.ZipFile(apks[0]) as apk, zipfile.ZipFile(target, 'w', zipfile.ZIP_D
         raise SystemExit(f'Unexpected backend dex layout: {dex}')
     out.writestr('payload/classes.dex', apk.read('classes.dex'))
     out.write(root / 'uid-native/build/arm64-v8a.so', 'payload/zygisk/arm64-v8a.so')
+    libcxx = root / 'uid-native/build/libc++_shared.so'
+    if libcxx.exists():
+        out.write(libcxx, 'payload/zygisk/libc++_shared.so')
     out.write(root / 'uid-native/install-backend.sh', 'install-backend.sh')
     out.write(root / 'uid-native/restore-backend.sh', 'restore-backend.sh')
     out.writestr('payload/module.prop', '''id=hma_oss_zygisk
-name=HMA-OSS-oss-179-UID-5.1
-version=HMA-OSS-oss-179-UID-5.1
-versionCode=7304800
+name=HMA-OSS-179 UID 5.2
+version=HMA-OSS-179-UID-5.2
+versionCode=7304802
 minSdkVersion=29
-author=frknkrc44; local scoped UID integration
-description=System service loaded by HMA; optional scoped ARM64 UID filtering
+author=frknkrc44; local UID/IME preset; FuseFixer by 5ec1cff; xiaoman
+description=HMA-OSS-179 UID 5.2 (IME preset) + FuseFixer r38: hide app lists and fix Android/data package-name leaks on Android 12+.
 entrypoint=org.frknkrc44.hma_oss.zygote.ZygoteEntry
 attachNativeLibs=false
 ''')

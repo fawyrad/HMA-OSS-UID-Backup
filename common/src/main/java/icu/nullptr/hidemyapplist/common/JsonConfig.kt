@@ -77,6 +77,16 @@ data class JsonConfig(
      */
     var defaultConfig: AppConfig? = null,
 
+    /**
+     * Package name of the input method returned by the input method preset.
+     *
+     * null means automatic selection: prefer an installed input method that
+     * exists on the system and is not hidden from the caller, falling back to
+     * Gboard. This avoids reporting Gboard on devices where it is not
+     * installed.
+     */
+    var inputMethodPresetPackage: String? = null,
+
     val ignoredPackagesForPresets: MutableSet<String> = mutableSetOf(),
 
     val templates: MutableMap<String, Template> = mutableMapOf(),

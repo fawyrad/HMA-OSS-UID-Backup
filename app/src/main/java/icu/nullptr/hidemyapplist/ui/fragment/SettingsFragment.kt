@@ -1,10 +1,16 @@
 package icu.nullptr.hidemyapplist.ui.fragment
 
 import android.content.Intent
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.View
+import android.view.inputmethod.InputMethod
+import android.view.inputmethod.InputMethodInfo
+import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.net.toUri
 import androidx.fragment.app.Fragment
@@ -25,6 +31,7 @@ import icu.nullptr.hidemyapplist.common.Constants
 import icu.nullptr.hidemyapplist.common.JsonConfig
 import icu.nullptr.hidemyapplist.common.OSUtils
 import icu.nullptr.hidemyapplist.common.PropertyUtils
+import icu.nullptr.hidemyapplist.common.settings_presets.InputMethodPreset
 import icu.nullptr.hidemyapplist.data.AppConstants
 import icu.nullptr.hidemyapplist.service.ConfigManager
 import icu.nullptr.hidemyapplist.service.PrefManager
@@ -359,6 +366,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
             setPreferencesFromResource(R.xml.settings, rootKey)
 
             configureUidFilter()
+            configureInputMethodPreset()
 
             findPreference<ListPreference>("language")?.let {
                 val userLocale = getLocale()
@@ -570,6 +578,100 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
                 true
             }
         }
+
+        private fun configureInputMethodPreset() {
+            val preference = findPreference<Preference>("inputMethodPreset") ?: return
+
+            updateInputMethodPresetSummary(preference)
+            preference.setOnPreferenceClickListener {
+                showInputMethodPresetDialog(preference)
+                true
+            }
+        }
+
+        private fun updateInputMethodPresetSummary(preference: Preference) {
+            val selectedPackage = ConfigManager.inputMethodPresetPackage
+            if (selectedPackage == null) {
+                preference.summary = getString(R.string.input_method_preset_auto_system)
+                return
+            }
+
+            val inputMethod = installedInputMethods()
+                .firstOrNull { it.packageName == selectedPackage }
+
+            preference.summary = if (inputMethod != null) {
+                "${inputMethod.loadLabel(requireContext().packageManager)}\n($selectedPackage)"
+            } else {
+                getString(R.string.input_method_preset_missing, selectedPackage)
+            }
+        }
+
+        private fun showInputMethodPresetDialog(preference: Preference) {
+            val installed = installedInputMethods()
+                .filter {
+                    isSystemInputMethod(it.packageName) ||
+                            InputMethodPreset.isVendorInputMethod(it.packageName)
+                }
+                .sortedWith(
+                    compareByDescending<InputMethodInfo> {
+                        isSystemInputMethod(it.packageName)
+                    }.thenBy {
+                        it.loadLabel(requireContext().packageManager).toString().lowercase()
+                    }
+                )
+
+            val choices = mutableListOf<InputMethodInfo?>()
+            choices += null
+            choices.addAll(installed)
+
+            val selectedPackage = ConfigManager.inputMethodPresetPackage
+            val checkedItem = choices.indexOfFirst {
+                it?.packageName == selectedPackage
+            }
+            val labels = choices.map { inputMethod ->
+                if (inputMethod == null) {
+                    getString(R.string.input_method_preset_auto_system)
+                } else {
+                    "${inputMethod.loadLabel(requireContext().packageManager)}\n${inputMethod.id}"
+                }
+            }.toTypedArray()
+
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.settings_input_method_preset)
+                .setSingleChoiceItems(labels, checkedItem) { dialog, which ->
+                    ConfigManager.inputMethodPresetPackage = choices[which]?.packageName
+                    updateInputMethodPresetSummary(preference)
+                    dialog.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+
+        private fun installedInputMethods(): List<InputMethodInfo> {
+            val manager = requireContext()
+                .getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            val installed = manager?.inputMethodList.orEmpty()
+            if (installed.isNotEmpty()) return installed
+
+            val packageManager = requireContext().packageManager
+            return packageManager.queryIntentServices(
+                Intent(InputMethod.SERVICE_INTERFACE),
+                PackageManager.GET_META_DATA,
+            ).mapNotNull { resolveInfo ->
+                val serviceInfo = resolveInfo.serviceInfo ?: return@mapNotNull null
+                InputMethodInfo(
+                    serviceInfo.packageName,
+                    serviceInfo.name,
+                    serviceInfo.loadLabel(packageManager),
+                    null,
+                )
+            }
+        }
+
+        private fun isSystemInputMethod(packageName: String): Boolean = runCatching {
+            val appInfo = requireContext().packageManager.getApplicationInfo(packageName, 0)
+            appInfo.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+        }.getOrDefault(false)
 
         override fun onResume() {
             super.onResume()

@@ -79,6 +79,12 @@
             android:persistent="false"
             app:singleLineTitle="false" />
         <Preference
+            android:key="inputMethodPreset"
+            android:persistent="false"
+            app:singleLineTitle="false"
+            android:title="@string/settings_input_method_preset"
+            android:summary="@string/settings_input_method_preset_summary" />
+        <Preference
             app:widgetLayout="@layout/preference_sub_menu_indicator"
             android:icon="@drawable/add_moderator_24px"
             android:key="defaultConfig"

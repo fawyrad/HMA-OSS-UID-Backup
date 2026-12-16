@@ -1,4 +1,5 @@
 #include "main.hpp"
+#include "fusefixer_bridge.h"
 
 #include "logger.hpp"
 #include "constants.hpp"
@@ -6,8 +7,28 @@
 #include "raii.hpp"
 
 #include <jni.h>
+#include <android/api-level.h>
+#include <sys/system_properties.h>
 
+#include <stdlib.h>
 #include <string.h> // NOLINT(*-deprecated-headers)
+
+namespace {
+
+bool supportsFuseFixer() {
+    int apiLevel = android_get_device_api_level();
+    if (apiLevel <= 0) {
+        char value[PROP_VALUE_MAX]{};
+        if (__system_property_get("ro.build.version.sdk", value) > 0) {
+            apiLevel = atoi(value);
+        }
+    }
+    // Property access can be unavailable in constrained environments. Newer
+    // Android versions are the expected case for FuseFixer.
+    return apiLevel <= 0 || apiLevel >= 31;
+}
+
+}  // namespace
 
 void ZygoteLoaderModule::onLoad(zygisk::Api *_api, JNIEnv *_env) {
     api = _api;
@@ -51,6 +72,13 @@ void ZygoteLoaderModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
         return;
     }
 
+    if (supportsFuseFixer() &&
+        fusefixer_bridge_is_target_process(process_name)) {
+        LOGI("FuseFixer target process: %s", static_cast<const char *>(process_name));
+        fusefixer_bridge_prepare();
+        fusefixerTarget = true;
+    }
+
     RAIIFD module_dir = api->getModuleDir(); // keep alive during preSpecialize
     tryLoadDex(module_dir, package_name, process_name);
     callJavaPreSpecialize();
@@ -58,7 +86,13 @@ void ZygoteLoaderModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
 
 void ZygoteLoaderModule::postAppSpecialize(const zygisk::AppSpecializeArgs *args) {
     callJavaPostSpecialize();
-    if (uidFilter.finish()) api->setOption(zygisk::DLCLOSE_MODULE_LIBRARY);
+    const bool uidFilterFinished = uidFilter.finish();
+    if (fusefixerTarget && fusefixer_bridge_start()) {
+        // The FuseFixer watcher and its Dobby hooks live in this module's
+        // library; keep it mapped for this process.
+        return;
+    }
+    if (uidFilterFinished) api->setOption(zygisk::DLCLOSE_MODULE_LIBRARY);
 }
 
 void ZygoteLoaderModule::preServerSpecialize(zygisk::ServerSpecializeArgs *args) {

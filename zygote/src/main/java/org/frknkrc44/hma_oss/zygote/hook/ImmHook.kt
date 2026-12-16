@@ -64,7 +64,7 @@ class ImmHook : IFrameworkHook {
     fun getFakeInputMethodInfo(caller: String): InputMethodInfo {
         val component = getFakeInputMethodComponent(caller)
 
-        return resolveIMInfo(component.packageName) ?: try {
+        return resolveIMInfo(component.packageName, component) ?: try {
             val appInfo = packageManager.getApplicationInfo(component.packageName, 0)
 
             InputMethodInfo(
@@ -235,6 +235,16 @@ class ImmHook : IFrameworkHook {
         replacementItem: ReplacementItem
     ): ReplacementItem? {
         when (replacementItem.name) {
+            Settings.Secure.DEFAULT_INPUT_METHOD -> {
+                val component = getSpoofedInputMethodComponent(caller)
+
+                return ReplacementItem(
+                    replacementItem.name,
+                    component.flattenToString(),
+                    replacementItem.database,
+                )
+            }
+
             Settings.Secure.ENABLED_INPUT_METHODS -> {
                 val fakeIMInfo = getFakeInputMethodInfo(caller)
                 if (!isIMExists(fakeIMInfo.packageName)) {
@@ -261,6 +271,84 @@ class ImmHook : IFrameworkHook {
         }
 
         return null
+    }
+
+    /**
+     * Resolves the input method that should be reported to [caller].
+     *
+     * An explicitly selected package wins as long as it is installed and not
+     * hidden from the caller. Otherwise an installed system input method is
+     * preferred, which prevents detectors from reporting a keyboard (usually
+     * Gboard) that does not exist on the device.
+     */
+    private fun getSpoofedInputMethodComponent(caller: String): ComponentName {
+        val selectedPackage = service.getConfig().inputMethodPresetPackage
+
+        if (selectedPackage != null) {
+            val selected = resolveInputMethod(selectedPackage)
+            when {
+                selected == null -> {
+                    warnNotInstalledKeyboard("getSpoofedInputMethodComponent", selectedPackage)
+                }
+
+                service.shouldHide(caller, selectedPackage) -> {
+                    logW(TAG) {
+                        "Selected input method $selectedPackage is hidden from $caller, " +
+                                "falling back to an automatic choice"
+                    }
+                }
+
+                else -> return selected
+            }
+        }
+
+        return getAutomaticInputMethodComponent(caller)
+            ?: ComponentName(GBOARD_PACKAGE_NAME, GBOARD_CLASS_NAME)
+    }
+
+    private fun resolveInputMethod(packageName: String): ComponentName? = binderLocalScope {
+        imManager?.inputMethodList?.firstOrNull { it.packageName == packageName }?.component
+    }
+
+    private fun getAutomaticInputMethodComponent(caller: String): ComponentName? {
+        val installed = binderLocalScope { imManager?.inputMethodList }.orEmpty()
+        if (installed.isEmpty()) return null
+
+        val visible = installed.filterNot { service.shouldHide(caller, it.packageName) }
+        if (visible.isEmpty()) return null
+
+        val realDefault = try {
+            Settings.Secure.getString(
+                application.contentResolver,
+                Settings.Secure.DEFAULT_INPUT_METHOD,
+            )
+        } catch (_: Throwable) {
+            null
+        }?.let(ComponentName::unflattenFromString)
+
+        // Keep the real default when it is a vendor/system input method and
+        // the caller can see it. This is both the most plausible value and
+        // avoids changing a working configuration.
+        val realDefaultInfo = visible.firstOrNull { it.component == realDefault }
+        if (realDefaultInfo != null && realDefaultInfo.packageName in systemApps) {
+            return realDefaultInfo.component
+        }
+
+        val systemInputMethods = visible.filter { it.packageName in systemApps }
+        val vendorInputMethod = systemInputMethods.firstOrNull {
+            InputMethodPreset.isVendorInputMethod(it.packageName)
+        }
+        if (vendorInputMethod != null) return vendorInputMethod.component
+
+        val systemInputMethod = systemInputMethods.firstOrNull()
+        if (systemInputMethod != null) return systemInputMethod.component
+
+        // Gboard is a user app on some ROMs, so check it separately before
+        // falling back to any visible input method.
+        val gboard = visible.firstOrNull { it.packageName == GBOARD_PACKAGE_NAME }
+        if (gboard != null) return gboard.component
+
+        return visible.firstOrNull()?.component
     }
 
     private fun subtypeHook(methodName: String, hookData: HookData) {
@@ -324,15 +412,23 @@ class ImmHook : IFrameworkHook {
     }
 
     private fun warnNotInstalledKeyboard(methodName: String, packageName: String) {
-        logW(TAG) { "@$methodName: PROBABLY spoofing for a not installed/enabled keyboard, please install and enable $packageName or spoof for another keyboard by using settings templates to reduce detections. Do not care this message if you are sure the keyboard is installed correctly." }
+        logW(TAG) { "@$methodName: PROBABLY spoofing for a not installed/enabled keyboard, please install and enable $packageName or choose another vendor input method in the input method preset to reduce detections. Do not care this message if you are sure the keyboard is installed correctly." }
     }
 
-    private fun resolveIMInfo(packageName: String): InputMethodInfo? = binderLocalScope {
-        imManager?.inputMethodList?.firstOrNull { it.packageName == packageName }.apply {
-            if (this == null) {
-                warnNotInstalledKeyboard("resolveIMInfo", packageName)
-            }
+    private fun resolveIMInfo(
+        packageName: String,
+        component: ComponentName? = null,
+    ): InputMethodInfo? = binderLocalScope {
+        val inputMethods = imManager?.inputMethodList.orEmpty()
+        val resolved = component?.let { expected ->
+            inputMethods.firstOrNull { it.component == expected }
+        } ?: inputMethods.firstOrNull { it.packageName == packageName }
+
+        if (resolved == null) {
+            warnNotInstalledKeyboard("resolveIMInfo", packageName)
         }
+
+        resolved
     }
 
     private val imManager by lazy {

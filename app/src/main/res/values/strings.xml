@@ -161,6 +161,18 @@
     <string name="settings_preset_accessibility">Accessibility</string>
     <string name="settings_preset_dev_options">Developer options</string>
     <string name="settings_preset_input_method">Input method</string>
+    <string name="input_method_preset_choose">Choose the input method to report</string>
+    <string name="input_method_preset_choose_summary">Pick an installed keyboard that the target app can see. Vendor input methods are less likely to be flagged as risky.</string>
+    <string name="input_method_preset_auto">Automatic (recommended)</string>
+    <string name="input_method_preset_vendor">vendor preset</string>
+    <string name="input_method_preset_system">system</string>
+    <string name="input_method_preset_third_party">third-party</string>
+    <string name="input_method_preset_third_party_warning">Third-party input methods may still be reported as risky; choose a vendor preset instead.</string>
+    <string name="input_method_preset_missing">Not installed: %1$s</string>
+    <string name="input_method_preset_tip">Tap the default input method entry to choose the spoofed value</string>
+    <string name="settings_input_method_preset">Input method shown for the preset</string>
+    <string name="settings_input_method_preset_summary">Choose the keyboard that apps using the input method preset will see. The keyboard you actually type with is not changed.</string>
+    <string name="input_method_preset_auto_system">Automatically choose an installed system input method</string>
 
     <!-- Settings templates -->
     <string name="settings_templates_database">Settings database</string>

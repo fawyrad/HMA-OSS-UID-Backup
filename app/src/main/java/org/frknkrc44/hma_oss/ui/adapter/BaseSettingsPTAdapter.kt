@@ -5,6 +5,7 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import icu.nullptr.hidemyapplist.common.settings_presets.ReplacementItem
 import icu.nullptr.hidemyapplist.ui.view.AppItemView
+import icu.nullptr.hidemyapplist.ui.util.dpToPx
 import org.frknkrc44.hma_oss.R
 
 abstract class BaseSettingsPTAdapter() : RecyclerView.Adapter<BaseSettingsPTAdapter.ViewHolder>() {
@@ -38,8 +39,7 @@ abstract class BaseSettingsPTAdapter() : RecyclerView.Adapter<BaseSettingsPTAdap
 
                 with(binding.packageName) {
                     if (item.connectToHook) {
-                        text = null
-                        compoundDrawablePadding = 0
+                        compoundDrawablePadding = 8.dpToPx.toInt()
                         setCompoundDrawablesWithIntrinsicBounds(
                             0,
                             0,
@@ -47,8 +47,11 @@ abstract class BaseSettingsPTAdapter() : RecyclerView.Adapter<BaseSettingsPTAdap
                             0,
                         )
                     } else {
-                        text = item.value ?: "null"
+                        compoundDrawablePadding = 0
+                        setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0)
                     }
+
+                    text = item.value ?: if (item.connectToHook) null else "null"
                 }
 
                 binding.root.setOnClickListener { onItemClick(item) }
