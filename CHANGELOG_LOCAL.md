@@ -1,5 +1,11 @@
 # 增强更新记录
 
+## ZygiskNext 默认设置
+
+- 刷入 HMA 模块时，如果已安装 Zygisk Next 且相关设置文件不存在或为空，自动写入 `memory_type=1`（内存隐藏方式开启，匿名内存）和 `denylist_enforce=2`（排除列表策略：仅还原挂载）。
+- 新增 `post-fs-data.sh` 兜底：先刷 HMA、后刷 Zygisk Next 时，下一次开机补写缺失项。
+- 只写入缺失或为空的设置项，不覆盖用户已经手动选择的配置；不改动 Zygisk Next 本体。
+
 ## 内置默认配置
 
 - 新增 `BuiltinDefaultConfig`（`common`），管理器与 Zygisk 模块共用同一份内置默认配置；刷入并重启后，模块在还没有任何配置时直接使用它，不必先打开管理器。
