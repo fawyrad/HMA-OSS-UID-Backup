@@ -11,6 +11,7 @@ import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.provider.Settings
 import icu.nullptr.hidemyapplist.common.AppPresets
+import icu.nullptr.hidemyapplist.common.BuiltinDefaultConfig
 import icu.nullptr.hidemyapplist.common.Constants
 import icu.nullptr.hidemyapplist.common.Constants.PARCEL_TYPE_CONFIG
 import icu.nullptr.hidemyapplist.common.Constants.PARCEL_TYPE_LOG
@@ -938,6 +939,10 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
     override fun reloadConfigFromFile() = synchronized(configLock) {
         if (!configFile.exists()) {
             logI(TAG) { "Config file not found" }
+
+            if (applyBuiltinDefaultConfig()) {
+                writeConfig(getConfig().toString(), false)
+            }
             return@synchronized
         }
 
@@ -959,6 +964,11 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
             cache = loading
         }
 
+        if (applyBuiltinDefaultConfig()) {
+            writeConfig(getConfig().toString(), false)
+            cache = getConfig()
+        }
+
         if (cache.configVersion != BuildConfig.CONFIG_VERSION) {
             logW(TAG) { "Config version mismatched, trying to change it" }
 
@@ -968,6 +978,26 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
 
         logI(TAG) { "Config loaded" }
         if (managerWorkMode == Constants.MANAGER_WORK_MODE_OK) uidPublisher.schedule()
+    }
+
+    /**
+     * Applies the bundled defaults while the module still uses a pristine
+     * config. Existing user configs are only marked as moved past the bundled
+     * defaults so the marker survives the next boot.
+     */
+    private fun applyBuiltinDefaultConfig(): Boolean {
+        val current = getConfig()
+        if (current.builtinDefaultApplied) return false
+
+        if (current != JsonConfig()) {
+            config.set(current.copy(builtinDefaultApplied = true))
+            return true
+        }
+
+        val builtin = runCatching { BuiltinDefaultConfig.load() }.getOrNull() ?: return false
+        dataHolder.clearUidCache()
+        config.set(builtin)
+        return true
     }
 
     override fun getUserProfiles() = binderLocalScope { UserManagerUtils.userIds }

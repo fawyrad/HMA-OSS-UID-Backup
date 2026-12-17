@@ -2,6 +2,7 @@ package icu.nullptr.hidemyapplist.service
 
 import android.os.Build
 import android.util.Log
+import icu.nullptr.hidemyapplist.common.BuiltinDefaultConfig
 import icu.nullptr.hidemyapplist.common.CollectionUtils.removeIfWithCount
 import icu.nullptr.hidemyapplist.common.CollectionUtils.sync
 import icu.nullptr.hidemyapplist.common.JsonConfig
@@ -39,6 +40,7 @@ object ConfigManager {
     data class PresetInfo(val name: String, val type: PTType?, val translation: String)
 
     private const val TAG = "ConfigManager"
+
     private var config = JsonConfig()
 
     fun init() {
@@ -50,6 +52,29 @@ object ConfigManager {
         }
 
         config.configVersion = BuildConfig.CONFIG_VERSION
+        applyBuiltinDefaultConfig()
+    }
+
+    private fun loadBuiltinDefaultConfig(): JsonConfig? =
+        runCatching { BuiltinDefaultConfig.load() }.getOrNull()
+
+    /**
+     * Applies the configuration shipped inside the manager once.
+     *
+     * A pristine configuration is replaced by the bundled one. If the module
+     * already has a user configuration, it is left untouched and only marked
+     * as having moved past the bundled defaults.
+     */
+    private fun applyBuiltinDefaultConfig() {
+        if (config.builtinDefaultApplied) return
+
+        val builtin = if (config == JsonConfig()) loadBuiltinDefaultConfig() else null
+        if (builtin == null && config == JsonConfig()) return
+
+        config = builtin ?: config
+        config.builtinDefaultApplied = true
+        config.configVersion = BuildConfig.CONFIG_VERSION
+        saveConfig()
     }
 
     fun saveConfig() {
@@ -159,6 +184,7 @@ object ConfigManager {
 
     fun importConfig(json: String) {
         config = JsonConfig.parse(json)
+        config.builtinDefaultApplied = true
         config.configVersion = BuildConfig.CONFIG_VERSION
         saveConfig()
     }
@@ -336,7 +362,9 @@ object ConfigManager {
     }
 
     fun resetConfig() {
-        config = JsonConfig()
+        config = loadBuiltinDefaultConfig() ?: JsonConfig()
+        config.builtinDefaultApplied = true
+        config.configVersion = BuildConfig.CONFIG_VERSION
         saveConfig()
     }
 }

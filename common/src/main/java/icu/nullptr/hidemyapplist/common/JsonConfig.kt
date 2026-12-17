@@ -24,6 +24,15 @@ data class JsonConfig(
     var defaultConfigUidFilterOptOut: Boolean = false,
 
     /**
+     * Whether the configuration bundled inside the manager app was already
+     * applied (or superseded by an existing config).
+     *
+     * This keeps the bundled defaults from being restored after the user
+     * intentionally removes all hide rules.
+     */
+    var builtinDefaultApplied: Boolean = false,
+
+    /**
      * Enable/disable error-only logging
      *
      * It will disable all log channels except the error channel

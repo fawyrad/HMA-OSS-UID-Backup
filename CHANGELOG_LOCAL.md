@@ -1,5 +1,12 @@
 # 增强更新记录
 
+## 内置默认配置
+
+- 新增 `BuiltinDefaultConfig`（`common`），管理器与 Zygisk 模块共用同一份内置默认配置；刷入并重启后，模块在还没有任何配置时直接使用它，不必先打开管理器。
+- 模块首次启动会把这份配置写入 `/data/misc/hide_my_applist_*/config.json` 并刷新 UID 规则。
+- 已有配置不会被覆盖；用户手动清空全部规则后也不会再次自动套用。设置中的“重置默认设置”会恢复为这份内置配置。
+- 配置新增 `builtinDefaultApplied` 标记字段，旧配置缺少该字段时按“未应用内置默认”处理，旧版本忽略该字段。
+
 ## HMA-OSS-179 UID 5.2
 
 - 模块名改为 `HMA-OSS-179 UID 5.2`，作者加入 `xiaoman`。
