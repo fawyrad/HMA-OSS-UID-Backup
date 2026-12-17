@@ -1,9 +1,11 @@
 #include "fusefixer_bridge.h"
 
 #include <android/log.h>
+#include <dirent.h>
 #include <pthread.h>
 #include <unistd.h>
 
+#include <cstdio>
 #include <cstring>
 
 #include "dobby.h"
@@ -73,6 +75,36 @@ bool fusefixer_bridge_is_target_process(const char *process_name) {
         }
     }
     return false;
+}
+
+bool fusefixer_bridge_is_enabled_by_config() {
+    DIR *directory = opendir("/data/misc");
+    if (directory == nullptr) return true;
+
+    bool found = false;
+    bool enabled = true;
+    struct dirent64 *entry;
+    while ((entry = readdir64(directory)) != nullptr) {
+        if (strncmp(entry->d_name, "hide_my_applist_", 16) != 0) continue;
+
+        char path[384]{};
+        snprintf(path, sizeof(path), "/data/misc/%s/fusefixer", entry->d_name);
+        FILE *file = fopen(path, "re");
+        if (file == nullptr) continue;
+
+        char value[8]{};
+        if (fgets(value, sizeof(value), file) != nullptr) {
+            found = true;
+            enabled = value[0] != '0';
+        }
+        fclose(file);
+        if (found) break;
+    }
+    closedir(directory);
+
+    // Missing/empty flag (e.g. before the first config sync) keeps the
+    // original behavior of having FuseFixer enabled.
+    return !found || enabled;
 }
 
 void fusefixer_bridge_prepare() {

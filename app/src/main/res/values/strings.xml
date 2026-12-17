@@ -173,6 +173,8 @@
     <string name="settings_input_method_preset">Input method shown for the preset</string>
     <string name="settings_input_method_preset_summary">Choose the keyboard that apps using the input method preset will see. The keyboard you actually type with is not changed.</string>
     <string name="input_method_preset_auto_system">Automatically choose an installed system input method</string>
+    <string name="settings_fusefixer">FuseFixer</string>
+    <string name="settings_fusefixer_summary">Fix MediaProvider Android/data package-name leaks. Toggling restarts MediaProvider.</string>
 
     <!-- Settings templates -->
     <string name="settings_templates_database">Settings database</string>

@@ -283,6 +283,59 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
         private var uidChanging = false
         private var uidStatusJob: Job? = null
 
+        private fun configureFuseFixer() {
+            val toggle = findPreference<SwitchPreferenceCompat>("fuseFixerSwitch") ?: return
+            val packages = arrayOf(
+                "com.android.providers.media.module",
+                "com.google.android.providers.media.module",
+            )
+
+            toggle.isChecked = ConfigManager.fuseFixerEnabled
+            toggle.setOnPreferenceChangeListener { _, value ->
+                val enabled = value as Boolean
+                if (ServiceClient.serviceVersionName != BuildConfig.VERSION_NAME) {
+                    showToast("⚠️ 后端未连接或版本不匹配")
+                    return@setOnPreferenceChangeListener false
+                }
+
+                toggle.isChecked = enabled
+                lifecycleScope.launch {
+                    val success = withContext(Dispatchers.IO) {
+                        try {
+                            ConfigManager.fuseFixerEnabled = enabled
+                            if (JsonConfig.parse(ServiceClient.config).fuseFixerEnabled != enabled) {
+                                return@withContext false
+                            }
+
+                            // Restart MediaProvider so it reloads the flag from config.
+                            val users = runCatching {
+                                ServiceClient.getUserProfiles()
+                            }.getOrNull() ?: intArrayOf(0)
+                            for (user in users) {
+                                for (packageName in packages) {
+                                    runCatching { ServiceClient.forceStop(packageName, user) }
+                                }
+                            }
+                            true
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            false
+                        }
+                    }
+
+                    if (success) {
+                        showToast(if (enabled) "FuseFixer 已开启" else "FuseFixer 已关闭")
+                    } else {
+                        ConfigManager.init()
+                        toggle.isChecked = ConfigManager.fuseFixerEnabled
+                        showToast("⚠️ 操作未完成，请重试")
+                    }
+                }
+                false
+            }
+        }
+
         private fun configureUidFilter() {
             val toggle = findPreference<SwitchPreferenceCompat>("uidFilterSwitch") ?: return
             toggle.isChecked = ConfigManager.uidFilterEnabled
@@ -365,6 +418,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
             preferenceManager.preferenceDataStore = SettingsPreferenceDataStore()
             setPreferencesFromResource(R.xml.settings, rootKey)
 
+            configureFuseFixer()
             configureUidFilter()
             configureInputMethodPreset()
 

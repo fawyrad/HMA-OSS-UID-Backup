@@ -96,6 +96,13 @@ data class JsonConfig(
      */
     var inputMethodPresetPackage: String? = null,
 
+    /**
+     * Enable the merged FuseFixer MediaProvider hook.
+     *
+     * Defaults to enabled to preserve the behavior of builds without a switch.
+     */
+    var fuseFixerEnabled: Boolean = true,
+
     val ignoredPackagesForPresets: MutableSet<String> = mutableSetOf(),
 
     val templates: MutableMap<String, Template> = mutableMapOf(),

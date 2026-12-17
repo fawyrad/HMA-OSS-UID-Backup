@@ -14,6 +14,15 @@ fun Fragment.showToast(@StringRes resId: Int, duration: Int = Snackbar.LENGTH_SH
     }.show()
 }
 
+fun Fragment.showToast(text: CharSequence, duration: Int = Snackbar.LENGTH_SHORT) {
+    Snackbar.make(requireActivity().window.decorView, text, duration).apply {
+        if (duration == Snackbar.LENGTH_INDEFINITE) {
+            setCloseIconVisible(true)
+            setCloseIconResource(R.drawable.check_24px)
+        }
+    }.show()
+}
+
 fun Fragment.showNeedRebootToast() = showToast(
     R.string.settings_need_reboot,
     Snackbar.LENGTH_LONG,

@@ -643,6 +643,7 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
             dataHolder.clearUidCache()
 
             config.set(newConfig)
+            updateFuseFixerFlag(newConfig)
             if (!newConfig.uidFilterEnabled || newConfig.uidFilterRevision != 3) uidPublisher.disableImmediately()
 
             // remove filter counts for apps if they are not in config
@@ -943,6 +944,7 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
             if (applyBuiltinDefaultConfig()) {
                 writeConfig(getConfig().toString(), false)
             }
+            updateFuseFixerFlag()
             return@synchronized
         }
 
@@ -976,8 +978,29 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
                 configVersion = BuildConfig.CONFIG_VERSION).toString(), false)
         }
 
+        updateFuseFixerFlag()
         logI(TAG) { "Config loaded" }
         if (managerWorkMode == Constants.MANAGER_WORK_MODE_OK) uidPublisher.schedule()
+    }
+
+    /**
+     * Mirrors the current FuseFixer switch into a tiny file the native loader
+     * can read before a MediaProvider process specializes.
+     */
+    private fun updateFuseFixerFlag(config: JsonConfig = getConfig()) {
+        if (!this::dataDir.isInitialized) return
+
+        try {
+            val flag = File(dataDir, "fusefixer")
+            val temp = File("$dataDir/fusefixer.tmp")
+            temp.writeText(if (config.fuseFixerEnabled) "1" else "0")
+            if (!temp.renameTo(flag)) {
+                temp.delete()
+                flag.writeText(if (config.fuseFixerEnabled) "1" else "0")
+            }
+        } catch (cause: Throwable) {
+            logW(TAG, cause) { "Failed to update FuseFixer flag" }
+        }
     }
 
     /**

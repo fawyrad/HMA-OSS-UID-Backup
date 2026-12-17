@@ -12,7 +12,7 @@
 - **实时状态与三段排序。** 开启总开关后，应用管理列表直接区分 `✅❌隐藏已启用，UID过滤并未启用`（置顶按名称排）与 `✅✅隐藏已启用，UID过滤也已启用`（居中按名称排），未启用隐藏的应用位于底部按名称排序；无法启用时弹出 3 秒提示说明真实原因（系统应用 / 无有效目标 / 超 128 规则上限等）。
 - **开机自动恢复。** 系统就绪后恢复规则与开关状态，配合后台重试处理服务启动时序。
 - **输入法伪装值可选。** 在“设置预设 → 输入法”中可把 `DEFAULT_INPUT_METHOD` 的返回值改为本机已安装的厂商预置输入法；默认自动优先选择对目标应用可见的系统输入法，避免隐藏第三方输入法后被 Duck Detector / Mapl 报告 Gboard 不在系统内。
-- **合并 FuseFixer。** 可选合并后的 ARM64 Zygisk 原生后端同时负责 HMA 和 FuseFixer；在 Android 12+ 上修复 MediaProvider 的 Android/data 包名存在性泄露。只有一个模块、一个 `zygisk/arm64-v8a.so`。
+- **合并 FuseFixer，可独立开关。** 可选合并后的 ARM64 Zygisk 原生后端同时负责 HMA 和 FuseFixer；在 Android 12+ 上修复 MediaProvider 的 Android/data 包名存在性泄露。可在管理器的“设置”里单独关闭 FuseFixer；切换后会重启 MediaProvider。只有一个模块、一个 `zygisk/arm64-v8a.so`。
 - **管理器与后端完整刷入包。** 在 SukiSU Nova 中刷入 ZIP，一次完成配套更新，管理器标题为 `HMA-OSS UID`，模块列表显示 `HMA-OSS-179 UID 5.2`。
 - **管理器配置迁移。** 签名切换时备份原管理器配置，安装配套管理器后恢复配置，并提供恢复入口。
 

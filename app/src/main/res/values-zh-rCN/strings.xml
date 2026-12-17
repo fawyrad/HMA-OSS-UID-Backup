@@ -162,6 +162,8 @@
     <string name="input_method_preset_tip">点击“默认输入法”一项选择伪装值</string>
     <string name="settings_input_method_preset">输入法预设显示为</string>
     <string name="settings_input_method_preset_summary">选择启用输入法预设的应用看到的输入法，不改变实际使用的输入法。</string>
+    <string name="settings_fusefixer">FuseFixer</string>
+    <string name="settings_fusefixer_summary">修复 MediaProvider 的 Android/data 包名泄漏；切换后会重启 MediaProvider。</string>
     <string name="input_method_preset_auto_system">自动选择已安装的系统输入法</string>
     <!-- Settings templates -->
     <string name="settings_templates_database">设置数据库</string>

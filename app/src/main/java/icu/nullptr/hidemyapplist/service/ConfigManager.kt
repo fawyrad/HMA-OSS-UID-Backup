@@ -95,6 +95,13 @@ object ConfigManager {
             saveConfig()
         }
 
+    var fuseFixerEnabled: Boolean
+        get() = config.fuseFixerEnabled
+        set(value) {
+            config.fuseFixerEnabled = value
+            saveConfig()
+        }
+
     var errorOnlyLog: Boolean
         get() = config.errorOnlyLog
         set(value) {

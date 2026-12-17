@@ -1,5 +1,11 @@
 # 增强更新记录
 
+## FuseFixer 独立开关
+
+- 管理器“设置”中新增 FuseFixer 开关，对应配置字段 `fuseFixerEnabled`，默认开启以保持原有行为。
+- 模块把开关状态同步到原生标志文件，MediaProvider 进程启动时读取；关闭后不加载 FuseFixer hook，开启后恢复。
+- 切换开关后会自动重启 MediaProvider，让新的开关状态在下一个 MediaProvider 进程生效。
+
 ## ZygiskNext 默认设置
 
 - 刷入 HMA 模块时，如果已安装 Zygisk Next 且相关设置文件不存在或为空，自动写入 `memory_type=1`（内存隐藏方式开启，匿名内存）和 `denylist_enforce=2`（排除列表策略：仅还原挂载）。

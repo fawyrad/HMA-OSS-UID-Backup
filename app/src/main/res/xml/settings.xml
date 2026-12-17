@@ -78,6 +78,12 @@
             android:summary="⏳ 正在读取状态"
             android:persistent="false"
             app:singleLineTitle="false" />
+        <SwitchPreferenceCompat
+            android:key="fuseFixerSwitch"
+            android:title="@string/settings_fusefixer"
+            android:summary="@string/settings_fusefixer_summary"
+            android:persistent="false"
+            app:singleLineTitle="false" />
         <Preference
             android:key="inputMethodPreset"
             android:persistent="false"

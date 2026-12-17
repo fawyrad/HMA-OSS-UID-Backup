@@ -74,9 +74,13 @@ void ZygoteLoaderModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
 
     if (supportsFuseFixer() &&
         fusefixer_bridge_is_target_process(process_name)) {
-        LOGI("FuseFixer target process: %s", static_cast<const char *>(process_name));
-        fusefixer_bridge_prepare();
-        fusefixerTarget = true;
+        if (fusefixer_bridge_is_enabled_by_config()) {
+            LOGI("FuseFixer target process: %s", static_cast<const char *>(process_name));
+            fusefixer_bridge_prepare();
+            fusefixerTarget = true;
+        } else {
+            LOGI("FuseFixer disabled by config in %s", static_cast<const char *>(process_name));
+        }
     }
 
     RAIIFD module_dir = api->getModuleDir(); // keep alive during preSpecialize
