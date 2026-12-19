@@ -1,11 +1,12 @@
 # 增强更新记录
 
-## HMA-OSS-179 UID 5.2.1
+## HMA-OSS-179 UID 5.2.2
 
 - 基于 `HMA-OSS-179 UID 5.2`（FuseFixer 独立开关版）的回退修复版，避免后续文件视图、系统端 UID/名称 hook、app-zygote 直装等新过滤触发 Duck Detector。
 - 在原有 UID 过滤中补充 `setpriority`、`ioprio_get`、`ioprio_set` 对隐藏 UID 的处理：`setpriority` 返回 `-ESRCH`，`ioprio_*` 返回 `-EINVAL`，修复 Duck Detector 的 getpriority/setpriority 存在性矛盾。
-- 保留应用列表隐藏、UID 过滤、FuseFixer 开关、内置默认配置和 ZygiskNext 默认设置。
-- versionCode 7306005，便于从 6.0.x 管理器升级覆盖。
+- 保留应用列表隐藏、UID 过滤、全局 FuseFixer 开关、内置默认配置和 ZygiskNext 默认设置。
+- 恢复每应用 FuseFixer 开关：默认开启，全局 FuseFixer 仍是总开关；应用管理列表显示每应用 FuseFixer 状态，单应用切换后重启 MediaProvider，批量/默认配置变化由模块自动重启 MediaProvider。
+- versionCode 7306006，便于从 6.0.x 管理器升级覆盖。
 ## FuseFixer 独立开关
 
 - 管理器“设置”中新增 FuseFixer 开关，对应配置字段 `fuseFixerEnabled`，默认开启以保持原有行为。

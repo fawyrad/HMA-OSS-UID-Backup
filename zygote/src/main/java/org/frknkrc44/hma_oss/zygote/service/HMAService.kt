@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.FileObserver
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
+import android.os.SystemProperties
 import android.provider.Settings
 import icu.nullptr.hidemyapplist.common.AppPresets
 import icu.nullptr.hidemyapplist.common.BuiltinDefaultConfig
@@ -991,15 +992,70 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
         if (!this::dataDir.isInitialized) return
 
         try {
-            val flag = File(dataDir, "fusefixer")
-            val temp = File("$dataDir/fusefixer.tmp")
-            temp.writeText(if (config.fuseFixerEnabled) "1" else "0")
-            if (!temp.renameTo(flag)) {
-                temp.delete()
-                flag.writeText(if (config.fuseFixerEnabled) "1" else "0")
+            val flagFile = File(dataDir, "fusefixer")
+            val disabledFile = File(dataDir, "fusefixer_disabled_uids")
+            val oldFlag = readConfigFile(flagFile)
+            val oldDisabled = readConfigFile(disabledFile)
+            val flag = if (config.fuseFixerEnabled) "1" else "0"
+
+            writeConfigFile(flagFile, flag)
+
+            val disabledUids = mutableSetOf<Int>()
+            binderLocalScope {
+                for (userId in UserManagerUtils.userIds) {
+                    for (app in pms.getInstalledApplicationsCompat(0L, userId)) {
+                        if (config.scope[app.packageName]?.fuseFixerForApp == false) {
+                            disabledUids.add(app.uid)
+                        }
+                    }
+                }
+            }
+
+            val uidPolicy = buildString {
+                append("HMA_FUSEFIX_1\n")
+                disabledUids.sorted().forEach { append(it).append('\n') }
+            }
+            writeConfigFile(disabledFile, uidPolicy)
+
+            if ((oldFlag != flag || oldDisabled != uidPolicy) &&
+                managerWorkMode == Constants.MANAGER_WORK_MODE_OK &&
+                SystemProperties.getBoolean("sys.boot_completed", false)) {
+                restartMediaProvider()
             }
         } catch (cause: Throwable) {
             logW(TAG, cause) { "Failed to update FuseFixer flag" }
+        }
+    }
+
+    private fun readConfigFile(file: File): String? =
+        runCatching { if (file.isFile) file.readText() else null }.getOrNull()
+
+    private fun writeConfigFile(file: File, content: String) {
+        val temp = File(file.parentFile, "${file.name}.tmp")
+        temp.writeText(content)
+        if (!temp.renameTo(file)) {
+            temp.delete()
+            file.writeText(content)
+        }
+    }
+
+    private fun restartMediaProvider() {
+        val packages = arrayOf(
+            "com.android.providers.media.module",
+            "com.google.android.providers.media.module",
+        )
+        try {
+            binderLocalScope {
+                for (userId in UserManagerUtils.userIds) {
+                    for (packageName in packages) {
+                        runCatching {
+                            ActivityManagerUtils.forceStopPackage(packageName, userId)
+                        }
+                    }
+                }
+            }
+        } catch (cause: Throwable) {
+            logW(TAG, cause) { "Failed to restart MediaProvider" }
         }
     }
 
