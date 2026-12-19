@@ -34,7 +34,7 @@ class PmsHookUid : IFrameworkHook {
                 1,
             ) { methodName, _, hookData ->
                 val name = hookData.result as? String ?: return@hookAfter
-                val callers = getPackagesForUidLocal()
+                val callers = getTargetCallers()
                 if (callers.isEmpty()) return@hookAfter
 
                 val pkg = name.removePrefix("shared:")
@@ -55,7 +55,7 @@ class PmsHookUid : IFrameworkHook {
 
                 @Suppress("UNCHECKED_CAST")
                 val packages = hookData.result as? Array<String> ?: return@hookAfter
-                val callers = getPackagesForUidLocal()
+                val callers = getTargetCallers()
                 if (callers.isEmpty()) return@hookAfter
 
                 val filtered = packages.filterNot { pkg ->
@@ -77,7 +77,7 @@ class PmsHookUid : IFrameworkHook {
                 3,
             ) { methodName, frame, hookData ->
                 val packageName = frame.getArgument(1) as? String ?: return@hookAfter
-                val callers = getPackagesForUidLocal()
+                val callers = getTargetCallers()
                 if (callers.isEmpty()) return@hookAfter
 
                 if (callers.any { service.shouldHide(it, packageName) }) {
@@ -95,7 +95,7 @@ class PmsHookUid : IFrameworkHook {
                 3,
             ) { methodName, frame, hookData ->
                 val packageName = frame.getArgument(1) as? String ?: return@hookAfter
-                val callers = getPackagesForUidLocal()
+                val callers = getTargetCallers()
                 if (callers.isEmpty()) return@hookAfter
 
                 if (callers.any { service.shouldHide(it, packageName) }) {
@@ -115,7 +115,7 @@ class PmsHookUid : IFrameworkHook {
                 val uids = frame.getArgument(1) as? IntArray ?: return@hookAfter
                 @Suppress("UNCHECKED_CAST")
                 val names = hookData.result as? Array<String?> ?: return@hookAfter
-                val callers = getPackagesForUidLocal()
+                val callers = getTargetCallers()
                 if (callers.isEmpty()) return@hookAfter
 
                 var filteredEntryCount = 0

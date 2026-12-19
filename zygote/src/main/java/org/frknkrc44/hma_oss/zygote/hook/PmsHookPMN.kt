@@ -57,7 +57,7 @@ class PmsHookPMN : IFrameworkHook {
                 3,
             ) { methodName, frame, hookData ->
                 val packageName = frame.getArgument(1) as? String ?: return@hookAfter
-                val callers = getPackagesForUidLocal()
+                val callers = getTargetCallers()
                 if (callers.isEmpty()) return@hookAfter
 
                 if (callers.any { service.shouldHide(it, packageName) }) {

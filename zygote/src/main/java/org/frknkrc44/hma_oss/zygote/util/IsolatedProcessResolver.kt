@@ -1,5 +1,6 @@
 package org.frknkrc44.hma_oss.zygote.util
 
+import icu.nullptr.hidemyapplist.common.HmaTargets
 import java.io.File
 
 /**
@@ -35,10 +36,11 @@ object IsolatedProcessResolver {
         val packageName = fromCmdline ?: fromMaps ?: runCatching {
             resolveBarePackageName(pid)
         }.getOrNull()
-        if (packageName != null) {
+        if (packageName != null && HmaTargets.isTarget(packageName)) {
             Logcat.logV(TAG) { "Resolved isolated uid $uid pid $pid to $packageName" }
+            return packageName
         }
-        return packageName
+        return null
     }
 
     /**

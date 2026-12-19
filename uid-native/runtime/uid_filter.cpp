@@ -78,7 +78,8 @@ bool HmaUidFilter::prepareCompanion() noexcept {
     return false;
 }
 
-void HmaUidFilter::prepare(zygisk::Api* api, int uid, bool includeUidRules, int viewUid) noexcept {
+void HmaUidFilter::prepare(zygisk::Api* api, int uid, bool includeUidRules, int viewUid,
+        bool includeView) noexcept {
     if (uid < 0) return;
     const int appId = uid % 100000;
     const bool canFilterUid = appId >= 10000 && appId <= 19999;
@@ -95,7 +96,7 @@ void HmaUidFilter::prepare(zygisk::Api* api, int uid, bool includeUidRules, int 
         const bool hasHidden = includeUidRules && uidRuleUid >= 0 &&
             read_rules(uidRuleUid, hidden);
         hma_view::Policy viewPolicy;
-        const bool hasView = policyUid >= 0 &&
+        const bool hasView = includeView && policyUid >= 0 &&
             hma_view::load(uint32_t(policyUid), viewPolicy);
         if (!hasHidden && !hasView) return;
         hidden_ = std::move(hidden);
@@ -117,7 +118,7 @@ void HmaUidFilter::prepare(zygisk::Api* api, int uid, bool includeUidRules, int 
 // policy but never install a user-space prctl hook. The filter is installed
 // before Android's own app seccomp policy and stacks with it.
 void HmaUidFilter::prepareDirect(zygisk::Api* api, int uid, bool includeUidRules,
-        int viewUid) noexcept {
+        int viewUid, bool includeView) noexcept {
     if (uid < 0) return;
     const int appId = uid % 100000;
     const bool canFilterUid = appId >= 10000 && appId <= 19999;
@@ -135,7 +136,7 @@ void HmaUidFilter::prepareDirect(zygisk::Api* api, int uid, bool includeUidRules
         const bool hasHidden = includeUidRules && uidRuleUid >= 0 &&
             read_rules(uidRuleUid, hidden);
         hma_view::Policy viewPolicy;
-        const bool hasView = policyUid >= 0 &&
+        const bool hasView = includeView && policyUid >= 0 &&
             hma_view::load(uint32_t(policyUid), viewPolicy);
         if (!hasHidden && !hasView) return;
 

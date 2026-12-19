@@ -4,6 +4,7 @@ import android.content.pm.ApplicationInfo
 import android.os.Process
 import android.os.SystemProperties
 import android.system.Os
+import icu.nullptr.hidemyapplist.common.HmaTargets
 import org.frknkrc44.hma_oss.zygote.util.ServiceUtils.binderLocalScope
 import icu.nullptr.hidemyapplist.common.Constants
 import icu.nullptr.hidemyapplist.common.Utils.getInstalledApplicationsCompat
@@ -259,6 +260,7 @@ class UidPolicyPublisher(
                     val viewCallersByUid = apps
                         .filter {
                             it.packageName in snapshot.scope &&
+                                HmaTargets.isTarget(it.packageName) &&
                                 it.uid % 100000 in 10000..19999
                         }
                         .groupBy({ it.uid }, { it.packageName })

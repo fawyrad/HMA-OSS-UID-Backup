@@ -23,8 +23,10 @@ class HmaUidFilter {
     bool prepareCompanion() noexcept;
     static int intercept(int, unsigned long, unsigned long, unsigned long, unsigned long);
 public:
-    void prepare(zygisk::Api*, int uid, bool includeUidRules = true, int viewUid = -1) noexcept;
-    void prepareDirect(zygisk::Api*, int uid, bool includeUidRules = true, int viewUid = -1) noexcept;
+    void prepare(zygisk::Api*, int uid, bool includeUidRules = true, int viewUid = -1,
+        bool includeView = true) noexcept;
+    void prepareDirect(zygisk::Api*, int uid, bool includeUidRules = true, int viewUid = -1,
+        bool includeView = true) noexcept;
     void installDirectly() noexcept;
     bool finish() noexcept;
 };

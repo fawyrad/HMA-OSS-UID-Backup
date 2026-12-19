@@ -2,6 +2,7 @@ package org.frknkrc44.hma_oss.zygote.hook
 
 import android.os.Binder
 import icu.nullptr.hidemyapplist.common.Constants
+import icu.nullptr.hidemyapplist.common.HmaTargets
 import icu.nullptr.hidemyapplist.common.settings_presets.ReplacementItem
 import org.frknkrc44.hma_oss.zygote.service.UserService
 import org.frknkrc44.hma_oss.zygote.util.IsolatedProcessResolver
@@ -56,11 +57,15 @@ interface IFrameworkHook {
                         binderLocalScope { service.pms.getPackagesForUid(ownerUid) }
                     }
                 }
-                if (ownerPackages.isNotEmpty()) return ownerPackages
+                val targetPackages = ownerPackages.filter { HmaTargets.isTarget(it) }
+                if (targetPackages.isNotEmpty()) return targetPackages.toTypedArray()
             }
         }
         return packages
     }
+
+    fun getTargetCallers(): Array<String> =
+        getPackagesForUidLocal().filter { HmaTargets.isTarget(it) }.toTypedArray()
 
     fun handleSettings(caller: String, replacementItem: ReplacementItem): ReplacementItem? = null
 }

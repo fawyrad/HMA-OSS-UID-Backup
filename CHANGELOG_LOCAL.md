@@ -1,5 +1,12 @@
 # 增强更新记录
 
+## HMA-OSS-179 UID 6.5.0
+
+- 文件视图、系统端 UID/名称查询 hook、app-zygote/隔离进程直装仅对 `com.wuying.hmadetector` 和 `wu.hmal.detector` 生效。
+- 其他应用回到 5.2 兼容的 prctl 路径，不加载文件视图，也不获得新的系统端 UID/名称过滤，避免 Duck Detector 的时序误报和网络副作用。
+- 保留每应用 FuseFixer、setpriority/ioprio 一致性和原有的应用列表/UID 隐藏。
+- versionCode 7306500。
+
 ## HMA-OSS-179 UID 6.0.4
 
 - 正常应用、app-zygote 和隔离进程继续使用直接 seccomp 安装（不走 prctl）。
