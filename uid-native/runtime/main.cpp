@@ -29,6 +29,35 @@ bool supportsFuseFixer() {
     return apiLevel <= 0 || apiLevel >= 31;
 }
 
+// Eager app-zygote/isolated-process filtering is intentionally limited to the
+// two HMA package-hiding detectors that need it. Broader eager installation
+// adds a visible timing footprint to unrelated apps (notably Duck Detector).
+bool isDirectZygoteDetector(const char *data_dir, const char *process_name) {
+    static const char *const packages[] = {
+        "com.wuying.hmadetector",
+        "wu.hmal.detector",
+    };
+    for (const char *pkg : packages) {
+        const size_t pkg_len = strlen(pkg);
+        if (process_name != nullptr &&
+            strncmp(process_name, pkg, pkg_len) == 0 &&
+            (process_name[pkg_len] == '\0' || process_name[pkg_len] == ':')) {
+            return true;
+        }
+        if (data_dir != nullptr) {
+            const char *end = data_dir + strlen(data_dir);
+            while (end > data_dir && end[-1] == '/') --end;
+            const char *start = end;
+            while (start > data_dir && start[-1] != '/') --start;
+            if (static_cast<size_t>(end - start) == pkg_len &&
+                strncmp(start, pkg, pkg_len) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 void ZygoteLoaderModule::onLoad(zygisk::Api *_api, JNIEnv *_env) {
@@ -74,9 +103,14 @@ void ZygoteLoaderModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
     // Normal app processes get UID rules plus the native file view. App
     // zygote/isolated UIDs use the owning app's policy for both.
     uidFilter.prepare(api, args->uid, true, viewUid);
-    // 6.0.1 network-regression test: keep using the existing prctl path for
-    // app zygotes and isolated services. Direct eager installation is disabled
-    // until the affected models are identified.
+    const bool childZygote =
+        args->is_child_zygote != nullptr && *args->is_child_zygote;
+    const int appId = args->uid >= 0 ? args->uid % 100000 : -1;
+    const bool isolatedUid = appId >= 90000 && appId <= 99999;
+    if ((childZygote || isolatedUid) &&
+        isDirectZygoteDetector(data_dir, process_name)) {
+        uidFilter.installDirectly();
+    }
 
     if (!process_name || !data_dir) {
         LOGD("skip injecting into %d because its process_name or app_data_dir is null", args->uid);

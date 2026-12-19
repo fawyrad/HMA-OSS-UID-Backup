@@ -1,5 +1,11 @@
 # 增强更新记录
 
+## HMA-OSS-179 UID 6.0.2
+
+- eager app-zygote / 隔离进程 seccomp 安装收窄为仅对 HMA Detector（`com.wuying.hmadetector`）和 HMAL检测（`wu.hmal.detector`）生效，其他应用恢复原 prctl 路径。
+- 修复 Duck Detector 等检测器因隔离进程被加入 HMA seccomp 而出现的 prctl/faccessat 时序误报，同时保留 HMA Detector/HMAL 的隔离覆盖。
+- 版本号为 6.0.2，versionCode 7306002。
+
 ## HMA-OSS-179 UID 6.0.1（网络问题测试版）
 
 - 暂时禁用 app-zygote / 隔离进程的 eager seccomp 直接安装，恢复原有 prctl 路径，用于定位部分机型的网络异常。
