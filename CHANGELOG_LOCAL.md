@@ -1,5 +1,12 @@
 # 增强更新记录
 
+## 检测器 UID 关联查询补全
+
+- 新增 `PmsHookUid`，在系统服务端过滤 `getNameForUid`、`getPackagesForUid`、`getPackageUid`、`getPackageGids` 和 `getNamesForUids`，覆盖原生代码通过原始 Binder 事务按 UID 反查包名、按包名查 UID 的路径。
+- 同步覆盖 `package_native` 服务的 `getPackageUid`；此前这里只过滤了 `getNamesForUids`。
+- HMA 内部解析调用者包名时增加防重入保护，避免新增的 `getPackagesForUid` hook 影响自身包名/UID 解析。
+- 上述 hook 使用类名回退，兼容 Android 10 到 Android 17 及不同 OEM 的包管理服务实现。
+
 ## 通用应用文件视图（实验）
 
 - 为 HMA 作用域内调用者发布独立的原生文件视图策略（`/data/app` 目录与隐藏包名），普通 App 进程通过原生 companion 和 seccomp 过滤 `getdents64`、`newfstatat`、`statx`、`faccessat`、`faccessat2`、`readlinkat`，让 `/data/app`、`/data/user`、`/data/data` 等文件观察与 HMA 包列表一致。

@@ -48,6 +48,7 @@ import org.frknkrc44.hma_oss.zygote.hook.InstallerHookTarget33
 import org.frknkrc44.hma_oss.zygote.hook.InstallerHookTarget34
 import org.frknkrc44.hma_oss.zygote.hook.PermissionManagerHook
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookPMN
+import org.frknkrc44.hma_oss.zygote.hook.PmsHookUid
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget29
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget30
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget31
@@ -349,6 +350,7 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
         frameworkHooks.add(UsageStatsHook())
         frameworkHooks.add(DpmHook())
         frameworkHooks.add(PmsHookPMN())
+        frameworkHooks.add(PmsHookUid())
         frameworkHooks.add(AccountManagerHook())
 
         // this detection is fixed at QPR2 Beta6, thanks avira for finding this

@@ -7,6 +7,7 @@ import org.frknkrc44.hma_oss.zygote.service.UserService
 import org.frknkrc44.hma_oss.zygote.util.IsolatedProcessResolver
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
 import org.frknkrc44.hma_oss.zygote.util.ServiceUtils.binderLocalScope
+import org.frknkrc44.hma_oss.zygote.util.UidPackageResolution
 
 interface IFrameworkHook {
     @Suppress("PropertyName")
@@ -35,7 +36,9 @@ interface IFrameworkHook {
         if (callingUid == Constants.UID_SYSTEM) return arrayOf()
 
         val packages = service.dataHolder.getOrPutUidPackageCache(callingUid) {
-            binderLocalScope { service.pms.getPackagesForUid(callingUid) }
+            UidPackageResolution.guard {
+                binderLocalScope { service.pms.getPackagesForUid(callingUid) }
+            }
         }
         if (packages.isNotEmpty()) return packages
 
