@@ -135,13 +135,6 @@ class AppSettingsV2Fragment : Fragment(R.layout.fragment_settings) {
         }
     }
 
-    private fun onBack() {
-        if (!parentFragmentManager.popBackStackImmediate()) {
-            saveConfig()
-            navController.navigateUp()
-        }
-    }
-
     fun restartMediaProvider() {
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
@@ -154,6 +147,13 @@ class AppSettingsV2Fragment : Fragment(R.layout.fragment_settings) {
                     }
                 }
             }
+        }
+    }
+
+    private fun onBack() {
+        if (!parentFragmentManager.popBackStackImmediate()) {
+            saveConfig()
+            navController.navigateUp()
         }
     }
 

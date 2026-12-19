@@ -4,6 +4,7 @@ import android.content.pm.ApplicationInfo
 import android.os.Process
 import android.os.SystemProperties
 import android.system.Os
+import icu.nullptr.hidemyapplist.common.HmaTargets
 import org.frknkrc44.hma_oss.zygote.util.ServiceUtils.binderLocalScope
 import icu.nullptr.hidemyapplist.common.Constants
 import icu.nullptr.hidemyapplist.common.Utils.getInstalledApplicationsCompat
@@ -168,109 +169,145 @@ class UidPolicyPublisher(
             root.mkdirs()
             Os.chmod(root.path, 0x1ed) // 0755, owned by system; no app write access.
             val snapshot = service.getConfig()
-            if (!snapshot.uidFilterEnabled || snapshot.uidFilterRevision != 3) {
-                disableImmediately(version)
-                return true
-            }
+            val uidFilterActive = snapshot.uidFilterEnabled && snapshot.uidFilterRevision == 3
             val generation = "g${Process.myPid()}_${System.nanoTime()}"
             val directory = File(root, generation).apply { mkdirs() }
             Os.chmod(directory.path, 0x1ed)
             var callers = 0
             val publishedPackages = mutableSetOf<String>()
+            var viewPoliciesPublished = 0
             val newAffected = mutableSetOf<Pair<String, Int>>()
             val diagnostics = mutableMapOf<String, String>()
             binderLocalScope {
                 for (user in UserManagerUtils.userIds) {
                     val apps = service.pms.getInstalledApplicationsCompat(0L, user)
-                    // Record out-of-range / system scoped apps first for accurate diagnostics.
-                    for (app in apps) {
-                        val pkg = app.packageName
-                        if (pkg !in snapshot.scope) continue
-                        if (app.uid % 100000 !in 10000..19999) {
-                            val r = when {
-                                pkg in excluded -> "EXCLUDED_APP"
-                                app.isSystemApp() -> "SYSTEM_APP"
-                                else -> "INVALID_UID"
+                    if (uidFilterActive) {
+                        // Record out-of-range / system scoped apps first for accurate diagnostics.
+                        for (app in apps) {
+                            val pkg = app.packageName
+                            if (pkg !in snapshot.scope) continue
+                            if (app.uid % 100000 !in 10000..19999) {
+                                val r = when {
+                                    pkg in excluded -> "EXCLUDED_APP"
+                                    app.isSystemApp() -> "SYSTEM_APP"
+                                    else -> "INVALID_UID"
+                                }
+                                recordPackageDiagnostic(diagnostics, pkg, r)
                             }
-                            recordPackageDiagnostic(diagnostics, pkg, r)
+                        }
+                        val byUid = apps.filter { it.uid % 100000 in 10000..19999 }
+                            .groupBy { it.uid }
+                        for ((uid, group) in byUid) {
+                            val scopedInGroup = group.filter { it.packageName in snapshot.scope }
+                            // A shared UID with a system/critical app is never targeted.
+                            if (group.any { it.isSystemApp() || it.packageName in excluded }) {
+                                for (app in scopedInGroup) {
+                                    val r = when {
+                                        app.packageName in excluded -> "EXCLUDED_APP"
+                                        app.isSystemApp() -> "SYSTEM_APP"
+                                        group.any { it.isSystemApp() } -> "SHARED_UID_SYSTEM"
+                                        else -> "EXCLUDED_APP"
+                                    }
+                                    recordPackageDiagnostic(diagnostics, app.packageName, r)
+                                }
+                                continue
+                            }
+                            val configured = scopedInGroup
+                                .filter { snapshot.scope[it.packageName]?.uidFilterForApp == true }
+                                .map { it.packageName }
+                            if (configured.isEmpty()) {
+                                scopedInGroup.forEach { recordPackageDiagnostic(diagnostics, it.packageName, "APP_DISABLED") }
+                                continue
+                            }
+                            // Only block shared UID when another hiding-enabled sibling explicitly disabled UID filtering.
+                            if (scopedInGroup.any { snapshot.scope[it.packageName]?.uidFilterForApp != true }) {
+                                scopedInGroup.forEach { app ->
+                                    val r = if (snapshot.scope[app.packageName]?.uidFilterForApp == true) {
+                                        "SHARED_UID_OPT_OUT"
+                                    } else {
+                                        "APP_DISABLED"
+                                    }
+                                    recordPackageDiagnostic(diagnostics, app.packageName, r)
+                                }
+                                continue
+                            }
+                            val hidden = byUid.filter { (targetUid, targets) ->
+                                targetUid != uid && targets.all { target ->
+                                    configured.any { caller -> service.shouldHide(caller, target.packageName) }
+                                }
+                            }.keys.sorted()
+                            // Never truncate: partial hiding would silently change the policy.
+                            if (hidden.isEmpty()) {
+                                configured.forEach { recordPackageDiagnostic(diagnostics, it, "NO_HIDDEN_TARGETS") }
+                                continue
+                            }
+                            if (hidden.size > 128) {
+                                val r = "OVER_UID_LIMIT:${hidden.size}"
+                                configured.forEach { recordPackageDiagnostic(diagnostics, it, r) }
+                                continue
+                            }
+                            configured.forEach {
+                                newAffected.add(it to user)
+                                publishedPackages.add(it)
+                                recordPackageDiagnostic(diagnostics, it, "ACTIVE")
+                            }
+                            atomicWrite(File(directory, uid.toString()),
+                                "HMA_UID_3\n${uid}\n" + hidden.joinToString("\n", postfix = "\n"))
+                            callers++
                         }
                     }
-                    val byUid = apps.filter { it.uid % 100000 in 10000..19999 }
-                        .groupBy { it.uid }
-                    for ((uid, group) in byUid) {
-                        val scopedInGroup = group.filter { it.packageName in snapshot.scope }
-                        // A shared UID with a system/critical app is never targeted.
-                        if (group.any { it.isSystemApp() || it.packageName in excluded }) {
-                            for (app in scopedInGroup) {
-                                val r = when {
-                                    app.packageName in excluded -> "EXCLUDED_APP"
-                                    app.isSystemApp() -> "SYSTEM_APP"
-                                    group.any { it.isSystemApp() } -> "SHARED_UID_SYSTEM"
-                                    else -> "EXCLUDED_APP"
-                                }
-                                recordPackageDiagnostic(diagnostics, app.packageName, r)
-                            }
-                            continue
+
+                    val viewCallersByUid = apps
+                        .filter {
+                            it.packageName in snapshot.scope &&
+                                HmaTargets.isTarget(it.packageName) &&
+                                it.uid % 100000 in 10000..19999
                         }
-                        val configured = scopedInGroup
-                            .filter { snapshot.scope[it.packageName]?.uidFilterForApp == true }
+                        .groupBy({ it.uid }, { it.packageName })
+                    for ((targetUid, viewCallers) in viewCallersByUid) {
+                        val hiddenApps = apps.filter { app ->
+                            viewCallers.any { caller ->
+                                service.shouldHide(caller, app.packageName)
+                            }
+                        }
+                        if (hiddenApps.isEmpty()) continue
+                        val appDirectories = hiddenApps
+                            .mapNotNull { appDirectory(it.sourceDir) }
+                            .distinct()
+                            .sorted()
+                        val hiddenPackages = hiddenApps
                             .map { it.packageName }
-                        if (configured.isEmpty()) {
-                            scopedInGroup.forEach { recordPackageDiagnostic(diagnostics, it.packageName, "APP_DISABLED") }
-                            continue
-                        }
-                        // Only block shared UID when another hiding-enabled sibling explicitly disabled UID filtering.
-                        if (scopedInGroup.any { snapshot.scope[it.packageName]?.uidFilterForApp != true }) {
-                            scopedInGroup.forEach { app ->
-                                val r = if (snapshot.scope[app.packageName]?.uidFilterForApp == true) {
-                                    "SHARED_UID_OPT_OUT"
-                                } else {
-                                    "APP_DISABLED"
-                                }
-                                recordPackageDiagnostic(diagnostics, app.packageName, r)
-                            }
-                            continue
-                        }
-                        val hidden = byUid.filter { (targetUid, targets) ->
-                            targetUid != uid && targets.all { target ->
-                                configured.any { caller -> service.shouldHide(caller, target.packageName) }
-                            }
-                        }.keys.sorted()
-                        // Never truncate: partial hiding would silently change the policy.
-                        if (hidden.isEmpty()) {
-                            configured.forEach { recordPackageDiagnostic(diagnostics, it, "NO_HIDDEN_TARGETS") }
-                            continue
-                        }
-                        if (hidden.size > 128) {
-                            val r = "OVER_UID_LIMIT:${hidden.size}"
-                            configured.forEach { recordPackageDiagnostic(diagnostics, it, r) }
-                            continue
-                        }
-                        configured.forEach {
-                            newAffected.add(it to user)
-                            publishedPackages.add(it)
-                            recordPackageDiagnostic(diagnostics, it, "ACTIVE")
-                        }
-                        atomicWrite(File(directory, uid.toString()),
-                            "HMA_UID_3\n${uid}\n" + hidden.joinToString("\n", postfix = "\n"))
-                        callers++
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                            .sorted()
+                        atomicWrite(
+                            File(directory, "view_$targetUid"),
+                            buildAppViewPolicy(targetUid, appDirectories, hiddenPackages),
+                        )
+                        viewPoliciesPublished++
+                        viewCallers.forEach { newAffected.add(it to user) }
                     }
                 }
             }
             val pkgCount = publishedPackages.size
+            val viewCount = viewPoliciesPublished
             // Config changes during computation leave the old snapshot active.
-            atomicWrite(File(directory, "summary"), "callers=$callers\npackages=$pkgCount\nversion=${BuildConfig.APP_VERSION_NAME}\n")
+            atomicWrite(File(directory, "summary"), "callers=$callers\npackages=$pkgCount\nviews=$viewCount\nversion=${BuildConfig.APP_VERSION_NAME}\n")
             val bootId = File("/proc/sys/kernel/random/boot_id").readText().trim()
             synchronized(publicationLock) {
-                if (service.getConfig() !== snapshot || (!snapshot.uidFilterEnabled || snapshot.uidFilterRevision != 3)) {
+                if (service.getConfig() !== snapshot) {
                     schedule()
+                    return true
+                }
+                if (!uidFilterActive && viewPoliciesPublished == 0) {
+                    disableImmediately(version)
                     return true
                 }
                 atomicWrite(File(root, "active"), "$bootId $generation\n")
                 eligiblePackages = publishedPackages.toSet()
                 diagnosticsByPackage = diagnostics.toMap()
                 affected = newAffected.toSet()
-                status = "READY $pkgCount"
+                status = if (uidFilterActive) "READY $pkgCount" else "READY_VIEW $viewCount"
             }
             return true
         } catch (cause: Throwable) {
@@ -290,5 +327,24 @@ class UidPolicyPublisher(
         next.writeText(text, Charsets.UTF_8)
         Os.chmod(next.path, 0x1a4) // 0644
         Os.rename(next.path, file.path)
+    }
+
+    private fun appDirectory(sourceDir: String?): String? {
+        if (sourceDir == null || !sourceDir.startsWith("/data/app/")) return null
+        val first = sourceDir.removePrefix("/data/app/").substringBefore('/')
+        return first.takeIf { it.isNotEmpty() && !it.contains('\n') }
+    }
+
+    private fun buildAppViewPolicy(
+        uid: Int,
+        appDirectories: List<String>,
+        hiddenPackages: List<String>,
+    ): String = buildString {
+        append("HMA_VIEW_1\n")
+        append(uid).append('\n')
+        append(appDirectories.size).append('\n')
+        appDirectories.forEach { append(it).append('\n') }
+        append(hiddenPackages.size).append('\n')
+        hiddenPackages.forEach { append(it).append('\n') }
     }
 }

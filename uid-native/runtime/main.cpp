@@ -9,6 +9,7 @@
 #include <jni.h>
 #include <android/api-level.h>
 #include <sys/system_properties.h>
+#include <sys/stat.h>
 
 #include <stdlib.h>
 #include <string.h> // NOLINT(*-deprecated-headers)
@@ -26,6 +27,32 @@ bool supportsFuseFixer() {
     // Property access can be unavailable in constrained environments. Newer
     // Android versions are the expected case for FuseFixer.
     return apiLevel <= 0 || apiLevel >= 31;
+}
+
+bool isHmaTargetPackage(const char *data_dir, const char *process_name) {
+    static const char *const packages[] = {
+        "com.wuying.hmadetector",
+        "wu.hmal.detector",
+    };
+    for (const char *package : packages) {
+        const size_t package_len = strlen(package);
+        if (process_name != nullptr &&
+            strncmp(process_name, package, package_len) == 0 &&
+            (process_name[package_len] == '\0' || process_name[package_len] == ':')) {
+            return true;
+        }
+        if (data_dir != nullptr) {
+            const char *end = data_dir + strlen(data_dir);
+            while (end > data_dir && end[-1] == '/') --end;
+            const char *start = end;
+            while (start > data_dir && start[-1] != '/') --start;
+            if (static_cast<size_t>(end - start) == package_len &&
+                strncmp(start, package, package_len) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 }  // namespace
@@ -58,9 +85,33 @@ const char *get_package_name(const char *data_dir, const char *process_name) {
 }
 
 void ZygoteLoaderModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
-    if (!(args->is_child_zygote && *args->is_child_zygote)) uidFilter.prepare(api, args->uid);
     RAIIStr process_name = get_string_data(env, args->nice_name);
     RAIIStr data_dir = get_string_data(env, args->app_data_dir);
+    int viewUid = args->uid;
+    if (data_dir) {
+        struct stat dataStat{};
+        if (stat(data_dir, &dataStat) == 0) {
+            const int owner = int(dataStat.st_uid);
+            if (owner % 100000 >= 10000 && owner % 100000 <= 19999) {
+                viewUid = owner;
+            }
+        }
+    }
+    // Normal app processes get UID rules plus the native file view. App
+    // zygote/isolated UIDs use the owning app's policy for both.
+    const bool childZygote =
+        args->is_child_zygote != nullptr && *args->is_child_zygote;
+    const int appId = args->uid >= 0 ? args->uid % 100000 : -1;
+    const bool isolatedUid = appId >= 90000 && appId <= 99999;
+    if (isHmaTargetPackage(data_dir, process_name)) {
+        // HMA Detector/HMAL get the file view, UID/name hooks and isolated
+        // coverage. Apply the filter eagerly so their isolated probes inherit it.
+        uidFilter.prepareDirect(api, args->uid, true, viewUid, true);
+    } else if (!childZygote && !isolatedUid) {
+        // Everything else keeps the proven 5.2 prctl merge path and has no
+        // file-view policy (the publisher only creates one for target packages).
+        uidFilter.prepare(api, args->uid, true, -1, false);
+    }
 
     if (!process_name || !data_dir) {
         LOGD("skip injecting into %d because its process_name or app_data_dir is null", args->uid);

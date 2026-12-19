@@ -14,6 +14,8 @@ class HmaUidFilter {
     struct stat runtime_{};
     std::vector<uint32_t> hidden_;
     int uid_ = -1;
+    int viewUid_ = -1;
+    bool view_ = false;
     bool hooked_ = false;
     bool installed_ = false;
     bool specializationDone_ = false;
@@ -21,6 +23,10 @@ class HmaUidFilter {
     bool prepareCompanion() noexcept;
     static int intercept(int, unsigned long, unsigned long, unsigned long, unsigned long);
 public:
-    void prepare(zygisk::Api*, int uid) noexcept;
+    void prepare(zygisk::Api*, int uid, bool includeUidRules = true, int viewUid = -1,
+        bool includeView = true) noexcept;
+    void prepareDirect(zygisk::Api*, int uid, bool includeUidRules = true, int viewUid = -1,
+        bool includeView = true) noexcept;
+    void installDirectly() noexcept;
     bool finish() noexcept;
 };

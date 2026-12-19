@@ -47,6 +47,27 @@ class PmsHookPMN : IFrameworkHook {
                     service.increasePMFilterCount(callers.first(), filteredEntryCount)
                 }
             }
+
+            // package_native is a raw Binder service. Native code can query
+            // package UIDs without going through PackageManager, so cover it
+            // as well as the regular package service.
+            hookAfter(
+                pmn!!.javaClass.name,
+                "getPackageUid",
+                3,
+            ) { methodName, frame, hookData ->
+                val packageName = frame.getArgument(1) as? String ?: return@hookAfter
+                val callers = getTargetCallers()
+                if (callers.isEmpty()) return@hookAfter
+
+                if (callers.any { service.shouldHide(it, packageName) }) {
+                    hookData.result = -1
+                    logD(TAG) {
+                        "@$methodName: hid package UID for $packageName " +
+                            "from ${callers.contentToString()}"
+                    }
+                }
+            }
         }
     }
 }

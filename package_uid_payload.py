@@ -20,12 +20,12 @@ with zipfile.ZipFile(apks[0]) as apk, zipfile.ZipFile(target, 'w', zipfile.ZIP_D
     out.write(root / 'uid-native/install-backend.sh', 'install-backend.sh')
     out.write(root / 'uid-native/restore-backend.sh', 'restore-backend.sh')
     out.writestr('payload/module.prop', '''id=hma_oss_zygisk
-name=HMA-OSS-179 UID 5.2.2
-version=HMA-OSS-179-UID-5.2.2
-versionCode=7306006
+name=HMA-OSS-179 UID 6.5.0
+version=HMA-OSS-179-UID-6.5.0
+versionCode=7306500
 minSdkVersion=29
 author=frknkrc44; local UID/IME preset; FuseFixer by 5ec1cff; xiaoman
-description=HMA-OSS-179 UID 5.2.2 (IME preset) + FuseFixer r38: hide app lists and fix Android/data package-name leaks on Android 12+.
+description=HMA-OSS-179 UID 6.5.0 (IME preset) + FuseFixer r38: hide app lists and fix Android/data package-name leaks on Android 12+.
 entrypoint=org.frknkrc44.hma_oss.zygote.ZygoteEntry
 attachNativeLibs=false
 ''')

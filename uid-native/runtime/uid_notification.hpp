@@ -15,7 +15,7 @@
 // Protocol/notification strategy adapted from longze777/UID- 32b9924,
 // Apache-2.0. Target membership remains the caller's own HMA snapshot.
 namespace hma_uid::notification {
-struct Hello { uint32_t version=3, pid=0, tid=0, uid=0, hiddenCount=0; };
+struct Hello { uint32_t version=4, pid=0, tid=0, uid=0, hiddenCount=0, view=0, viewUid=0; };
 inline bool transfer(int socket, void* data, size_t size, bool sending) {
     auto* bytes=static_cast<char*>(data);
     while(size) {
@@ -29,8 +29,8 @@ inline bool transfer(int socket, void* data, size_t size, bool sending) {
     }
     return true;
 }
-inline bool prepare(int socket,uint32_t uid,const std::vector<uint32_t>& hidden={}) {
-    Hello hello{3,uint32_t(getpid()),uint32_t(gettid()),uid,uint32_t(hidden.size())};char ready=0;
+inline bool prepare(int socket,uint32_t uid,const std::vector<uint32_t>& hidden={},bool view=false,uint32_t viewUid=0) {
+    Hello hello{4,uint32_t(getpid()),uint32_t(gettid()),uid,uint32_t(hidden.size()),view?1u:0u,viewUid};char ready=0;
     return hidden.size()<=128&&transfer(socket,&hello,sizeof(hello),true)&&
         (hidden.empty()||transfer(socket,const_cast<uint32_t*>(hidden.data()),hidden.size()*sizeof(uint32_t),true))&&
         transfer(socket,&ready,1,false)&&ready=='R';
@@ -47,7 +47,7 @@ inline Delivery send_listener(int socket,int fd) {
     char attached=0;
     return transfer(socket,&attached,1,false)&&attached=='A' ? Delivery::acknowledged : Delivery::sent;
 }
-inline std::vector<sock_filter> rule(const std::vector<uint32_t>& hidden) {
+inline std::vector<sock_filter> rule(const std::vector<uint32_t>& hidden, bool view=false) {
 #if defined(__aarch64__)
     constexpr uint32_t arch=AUDIT_ARCH_AARCH64;
 #elif defined(__x86_64__)
@@ -77,8 +77,8 @@ inline std::vector<sock_filter> rule(const std::vector<uint32_t>& hidden) {
         code.push_back(BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_USER_NOTIF));
         code.push_back(BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ALLOW));
     };
-    // Keep getpriority and the write-side UID priority queries consistent.
-    // Hiding only getpriority produces an observable existence mismatch.
+    // Keep UID-priority queries consistent: hiding only getpriority while
+    // leaving setpriority/ioprio visible is itself an observable fingerprint.
     code.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS, offsetof(seccomp_data, nr)));
 #ifdef __NR_setpriority
     addHiddenUidCheck(__NR_setpriority, PRIO_USER);
@@ -103,11 +103,40 @@ inline std::vector<sock_filter> rule(const std::vector<uint32_t>& hidden) {
     code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW));
     code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
     code.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(seccomp_data,nr)));
-    code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_getpriority,0,3));
-    code.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(seccomp_data,args[0])));
-    code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,PRIO_USER,0,1));
-    code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
-    code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW));
+    if (view) {
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_getpriority,0,4));
+        code.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(seccomp_data,args[0])));
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,PRIO_USER,0,1));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW));
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_getdents64,0,1));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_newfstatat,0,1));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
+#ifdef __NR_statx
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_statx,0,1));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
+#endif
+#ifdef __NR_faccessat
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_faccessat,0,1));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
+#endif
+#ifdef __NR_faccessat2
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_faccessat2,0,1));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
+#endif
+#ifdef __NR_readlinkat
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_readlinkat,0,1));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
+#endif
+        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW));
+    } else {
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_getpriority,0,3));
+        code.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(seccomp_data,args[0])));
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,PRIO_USER,0,1));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW));
+    }
     return code;
 }
 inline int install(const std::vector<sock_filter>& code) {

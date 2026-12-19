@@ -48,6 +48,7 @@ import org.frknkrc44.hma_oss.zygote.hook.InstallerHookTarget33
 import org.frknkrc44.hma_oss.zygote.hook.InstallerHookTarget34
 import org.frknkrc44.hma_oss.zygote.hook.PermissionManagerHook
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookPMN
+import org.frknkrc44.hma_oss.zygote.hook.PmsHookUid
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget29
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget30
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget31
@@ -349,6 +350,7 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
         frameworkHooks.add(UsageStatsHook())
         frameworkHooks.add(DpmHook())
         frameworkHooks.add(PmsHookPMN())
+        frameworkHooks.add(PmsHookUid())
         frameworkHooks.add(AccountManagerHook())
 
         // this detection is fixed at QPR2 Beta6, thanks avira for finding this
@@ -645,7 +647,6 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
 
             config.set(newConfig)
             updateFuseFixerFlag(newConfig)
-            if (!newConfig.uidFilterEnabled || newConfig.uidFilterRevision != 3) uidPublisher.disableImmediately()
 
             // remove filter counts for apps if they are not in config
             dataHolder.removeFilterCountsNotIn(newConfig.scope.keys)
@@ -985,7 +986,7 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
     }
 
     /**
-     * Mirrors the current FuseFixer switch into a tiny file the native loader
+     * Mirrors the current FuseFixer switches into tiny files the native loader
      * can read before a MediaProvider process specializes.
      */
     private fun updateFuseFixerFlag(config: JsonConfig = getConfig()) {
@@ -998,7 +999,10 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
             val oldDisabled = readConfigFile(disabledFile)
             val flag = if (config.fuseFixerEnabled) "1" else "0"
 
-            writeConfigFile(flagFile, flag)
+            writeConfigFile(
+                flagFile,
+                flag,
+            )
 
             val disabledUids = mutableSetOf<Int>()
             binderLocalScope {
