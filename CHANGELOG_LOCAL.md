@@ -1,5 +1,10 @@
 # 增强更新记录
 
+## HMA-OSS-179 UID 6.0
+
+- 版本号从 5.2 提升到 6.0：管理器版本名、模块版本名、模块 versionCode 和发行 ZIP 名称统一更新。
+- 管理器与模块 versionCode 为 7306000。
+
 ## app-zygote 与隔离服务覆盖
 
 - 原生层在 child zygote / 隔离进程的 preAppSpecialize 阶段直接安装 HMA 的 seccomp 通知过滤器，不再依赖后续的 `prctl(PR_SET_SECCOMP)` 调用；隔离服务继承该过滤器。
