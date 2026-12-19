@@ -1,65 +1,16 @@
 # 增强更新记录
 
-## HMA-OSS-179 UID 6.0.4
+## HMA-OSS-179 UID 5.2.1
 
-- 正常应用、app-zygote 和隔离进程继续使用直接 seccomp 安装（不走 prctl）。
-- Duck Detector（`com.eltavine.duckdetector`）的主进程仍保留 HMA 隐藏，但其 app-zygote / 隔离服务不再安装 HMA 通知过滤器，避免其 KernelSU timing 探针被 HMA 时序干扰。
-- HMA Detector 和 HMAL 的隔离覆盖保持不变。
-- 版本号为 6.0.4，versionCode 7306004。
-
-## HMA-OSS-179 UID 6.0.3
-
-- 全部 HMA 作用域应用改为在 preAppSpecialize 阶段直接安装 seccomp 过滤器，不再注册或使用 prctl 安装路径。
-- app-zygote 和隔离进程继续继承该过滤器；正常应用、app-zygote、隔离服务统一走直接安装。
-- 保留 UID/包名查询过滤、隔离调用者解析、setpriority/ioprio 一致性和文件视图功能。
-- 版本号为 6.0.3，versionCode 7306003。
-
-## HMA-OSS-179 UID 6.0.2
-
-- eager app-zygote / 隔离进程 seccomp 安装收窄为仅对 HMA Detector（`com.wuying.hmadetector`）和 HMAL检测（`wu.hmal.detector`）生效，其他应用恢复原 prctl 路径。
-- 修复 Duck Detector 等检测器因隔离进程被加入 HMA seccomp 而出现的 prctl/faccessat 时序误报，同时保留 HMA Detector/HMAL 的隔离覆盖。
-- 版本号为 6.0.2，versionCode 7306002。
-
-## HMA-OSS-179 UID 6.0.1（网络问题测试版）
-
-- 暂时禁用 app-zygote / 隔离进程的 eager seccomp 直接安装，恢复原有 prctl 路径，用于定位部分机型的网络异常。
-- 保留系统端 UID/包名查询过滤、隔离调用者解析和 setpriority/ioprio 一致性修复。
-- 管理器与模块 versionCode 为 7306001。
-
-## HMA-OSS-179 UID 6.0
-
-- 版本号从 5.2 提升到 6.0：管理器版本名、模块版本名、模块 versionCode 和发行 ZIP 名称统一更新。
-- 管理器与模块 versionCode 为 7306000。
-
-## app-zygote 与隔离服务覆盖
-
-- 原生层在 child zygote / 隔离进程的 preAppSpecialize 阶段直接安装 HMA 的 seccomp 通知过滤器，不再依赖后续的 `prctl(PR_SET_SECCOMP)` 调用；隔离服务继承该过滤器。
-- 系统服务端解析隔离调用者时增加父进程 UID 回退，覆盖 `useAppZygote` 隔离服务在 cmdline/maps 不可用时无法映射到所属应用的情况。
-- UID 过滤新增 `setpriority`、`ioprio_get`、`ioprio_set` 拦截，并对隐藏 UID 返回与 `getpriority` 一致的内核语义（`setpriority` 返回 `-ESRCH`，`ioprio_*` 返回 `-EINVAL`），避免 getpriority/setpriority 交叉核验检出。
-
-## 检测器 UID 关联查询补全
-
-- 新增 `PmsHookUid`，在系统服务端过滤 `getNameForUid`、`getPackagesForUid`、`getPackageUid`、`getPackageGids` 和 `getNamesForUids`，覆盖原生代码通过原始 Binder 事务按 UID 反查包名、按包名查 UID 的路径。
-- 同步覆盖 `package_native` 服务的 `getPackageUid`；此前这里只过滤了 `getNamesForUids`。
-- HMA 内部解析调用者包名时增加防重入保护，避免新增的 `getPackagesForUid` hook 影响自身包名/UID 解析。
-- 上述 hook 使用类名回退，兼容 Android 10 到 Android 17 及不同 OEM 的包管理服务实现。
-
-## 通用应用文件视图（实验）
-
-- 为 HMA 作用域内调用者发布独立的原生文件视图策略（`/data/app` 目录与隐藏包名），普通 App 进程通过原生 companion 和 seccomp 过滤 `getdents64`、`newfstatat`、`statx`、`faccessat`、`faccessat2`、`readlinkat`，让 `/data/app`、`/data/user`、`/data/data` 等文件观察与 HMA 包列表一致。
-- 该适配独立于 UID 过滤开关；关闭 UID 过滤、只保留应用列表隐藏时仍生效。隔离/app-zygote 进程按所属应用的策略处理。
-- 已验证 HMA Detector 1.3（`com.wuying.hmadetector`）和 HMAL检测 1.2.3（`wu.hmal.detector`）不再通过文件系统观察检出隐藏应用。
-- 管理器状态兼容 `READY_VIEW`：关闭 UID 过滤后仍可看到文件视图覆盖的应用数量。
-- 原生文件视图实现参考并移植自 [qq2070006042-create/HMA-OSS-UID-Stealth](https://github.com/qq2070006042-create/HMA-OSS-UID-Stealth)（AGPL-3.0）。
-
+- 基于 `HMA-OSS-179 UID 5.2`（FuseFixer 独立开关版）的回退修复版，避免后续文件视图、系统端 UID/名称 hook、app-zygote 直装等新过滤触发 Duck Detector。
+- 在原有 UID 过滤中补充 `setpriority`、`ioprio_get`、`ioprio_set` 对隐藏 UID 的处理：`setpriority` 返回 `-ESRCH`，`ioprio_*` 返回 `-EINVAL`，修复 Duck Detector 的 getpriority/setpriority 存在性矛盾。
+- 保留应用列表隐藏、UID 过滤、FuseFixer 开关、内置默认配置和 ZygiskNext 默认设置。
+- versionCode 7306005，便于从 6.0.x 管理器升级覆盖。
 ## FuseFixer 独立开关
 
 - 管理器“设置”中新增 FuseFixer 开关，对应配置字段 `fuseFixerEnabled`，默认开启以保持原有行为。
 - 模块把开关状态同步到原生标志文件，MediaProvider 进程启动时读取；关闭后不加载 FuseFixer hook，开启后恢复。
 - 切换开关后会自动重启 MediaProvider，让新的开关状态在下一个 MediaProvider 进程生效。
-- 每个作用应用新增独立的 `fuseFixerForApp` 开关，位于应用设置的 UID 过滤下方；默认开启，全局 FuseFixer 开关仍为总开关。
-- 模块会发布禁用 FuseFixer 的目标 UID 列表，原生层按 FUSE 请求的调用方 UID 决定是否执行零宽路径修复；切换单个应用后会重启 MediaProvider，新安装的默认开启应用无需额外处理。
-- 应用管理列表在隐藏状态、UID 过滤状态后追加显示 FuseFixer 是否启用。
 
 ## ZygiskNext 默认设置
 

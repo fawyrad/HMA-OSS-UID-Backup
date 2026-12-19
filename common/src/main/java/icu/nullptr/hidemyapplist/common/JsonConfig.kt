@@ -155,9 +155,6 @@ data class JsonConfig(
         /** Per-app UID filter preference. Existing configurations migrate enabled. */
         var uidFilterForApp: Boolean = true,
 
-        /** Per-app FuseFixer preference. The global FuseFixer switch still has to be on. */
-        var fuseFixerForApp: Boolean = true,
-
         /**
          * Is it a blacklist or whitelist configuration?
          */

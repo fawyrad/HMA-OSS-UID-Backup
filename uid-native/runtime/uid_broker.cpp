@@ -1,22 +1,15 @@
 // Adapted from longze777/UID- 32b9924 (Apache-2.0). See UID-LICENSE.
 #include "uid_notification.hpp"
 #include "fork_events.hpp"
-#include "app_view_policy.hpp"
 #include <sys/ioctl.h>
 #include <sys/uio.h>
 #include <fcntl.h>
-#include <sys/stat.h>
-#include <sys/syscall.h>
-#include <linux/stat.h>
-#include <dirent.h>
 #include <map>
 #include <memory>
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
 #include <array>
-#include <string>
-#include <vector>
 #include "uid_listener_compat.hpp"
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -59,52 +52,6 @@ bool read_memory(int tid,uint64_t address,void* output,size_t size) {
 bool write_memory(int tid,uint64_t address,const void* input,size_t size) {
     iovec local{const_cast<void*>(input),size},remote{reinterpret_cast<void*>(address),size};
     return process_vm_writev(tid,&local,1,&remote,1,0)==ssize_t(size);
-}
-bool read_cstring(int tid,uint64_t address,std::string& result,size_t limit=1024) {
-    result.clear();
-    if(!address)return false;
-    char chunk[64];
-    size_t offset=0;
-    while(offset<limit) {
-        const size_t want=std::min(sizeof(chunk),limit-offset);
-        iovec local{chunk,want},remote{reinterpret_cast<void*>(address+offset),want};
-        ssize_t n=process_vm_readv(tid,&local,1,&remote,1,0);
-        if(n<=0) {
-            iovec localByte{chunk,1},remoteByte{reinterpret_cast<void*>(address+offset),1};
-            n=process_vm_readv(tid,&localByte,1,&remoteByte,1,0);
-            if(n<=0)return false;
-        }
-        for(ssize_t i=0;i<n;++i) {
-            if(chunk[i]=='\0')return true;
-            result.push_back(chunk[i]);
-            if(result.size()>=limit)return false;
-        }
-        offset+=size_t(n);
-    }
-    return false;
-}
-bool link_path(int pid,const char* format,int fd,std::string& result) {
-    char buffer[1024]{};
-    char link[128]{};
-    snprintf(link,sizeof(link),format,pid,fd);
-    const ssize_t length=readlink(link,buffer,sizeof(buffer)-1);
-    if(length<=0)return false;
-    result.assign(buffer,size_t(length));
-    return true;
-}
-struct LinuxDirent64 {
-    uint64_t d_ino;
-    int64_t d_off;
-    uint16_t d_reclen;
-    uint8_t d_type;
-    char d_name[];
-} __attribute__((packed));
-std::string stripTrailingSlashes(std::string value) {
-    while(value.size()>1&&value.back()=='/')value.pop_back();
-    return value;
-}
-bool starts_with(const std::string& value,const char* prefix) {
-    return value.rfind(prefix,0)==0;
 }
 bool evaluate(const Program& program,const seccomp_data& data,uint32_t& result) {
     uint32_t a=0,x=0,memory[BPF_MEMWORDS]{};
@@ -159,9 +106,6 @@ class Session {
     bool deferred_=false;
     int listener_=-1;
     std::vector<uint32_t> hidden_;
-    bool view_=false;
-    std::vector<std::string> hiddenDirs_;
-    std::vector<std::string> hiddenPackages_;
     std::vector<std::shared_ptr<ListenerCarrier>> carriers_;
     struct Pending {seccomp_notif request;std::shared_ptr<ListenerCarrier> listener;bool received=false;};
     std::map<uint64_t,Pending> pending_;
@@ -313,196 +257,6 @@ class Session {
         else if(now.count!=state.count)return false;
         state.pending.reset();state.count=now.count;state.tracer=now.tracer;return true;
     }
-    static bool containsName(const std::vector<std::string>& names,const std::string& name) {
-        return std::find(names.begin(),names.end(),name)!=names.end();
-    }
-    int visibleAppDirectoryCount() const {
-        DIR* directory=opendir("/data/app");
-        if(!directory)return 0;
-        int count=0;
-        while(auto* entry=readdir(directory)) {
-            if(!strcmp(entry->d_name,".")||!strcmp(entry->d_name,".."))continue;
-            if(containsName(hiddenDirs_,entry->d_name))continue;
-            if(entry->d_type==DT_DIR||entry->d_type==DT_UNKNOWN)++count;
-        }
-        closedir(directory);
-        return count;
-    }
-    bool hiddenPath(std::string path) const {
-        path=stripTrailingSlashes(std::move(path));
-        if(starts_with(path,"/data/app/")) {
-            const std::string name=path.substr(10).substr(0,path.substr(10).find('/'));
-            if(containsName(hiddenDirs_,name))return true;
-        }
-        if(starts_with(path,"/data/data/")) {
-            const std::string name=path.substr(11).substr(0,path.substr(11).find('/'));
-            if(containsName(hiddenPackages_,name))return true;
-        }
-        for(const char* root: {"/data/user/","/data/user_de/","/data/misc/profiles/cur/"}) {
-            const size_t rootLength=strlen(root);
-            if(path.rfind(root,0)!=0)continue;
-            const std::string rest=path.substr(rootLength);
-            const size_t slash=rest.find('/');
-            if(slash==std::string::npos)continue;
-            const std::string name=rest.substr(slash+1).substr(0,rest.substr(slash+1).find('/'));
-            if(containsName(hiddenPackages_,name))return true;
-        }
-        return false;
-    }
-    int dataDirectoryKind(std::string path) const {
-        path=stripTrailingSlashes(std::move(path));
-        if(path=="/data/app")return 1;
-        if(path=="/data/data")return 2;
-        for(const char* root: {"/data/user/","/data/user_de/","/data/misc/profiles/cur/"}) {
-            const size_t rootLength=strlen(root);
-            if(path.rfind(root,0)!=0)continue;
-            const std::string rest=path.substr(rootLength);
-            if(!rest.empty()&&rest.find('/')==std::string::npos &&
-               std::all_of(rest.begin(),rest.end(),[](unsigned char c){return c>='0'&&c<='9';})) {
-                return 2;
-            }
-        }
-        return 0;
-    }
-    bool handleGetdents64(const seccomp_notif& request,seccomp_notif_resp& response) {
-        const auto& args=request.data.args;
-        const int fd=int(args[0]);
-        const uint64_t dirp=args[1];
-        const size_t count=size_t(args[2]);
-        if(count==0)return false;
-
-        Identity identity;
-        if(!status(request.pid,identity))return false;
-        std::string path;
-        if(!link_path(identity.tgid,"/proc/%d/fd/%d",fd,path))return false;
-        path=stripTrailingSlashes(std::move(path));
-        const int kind=dataDirectoryKind(path);
-        if(kind==0)return false;
-        if(kind==1&&hiddenDirs_.empty())return false;
-        if(kind==2&&hiddenPackages_.empty())return false;
-
-        int pidfd=syscall(__NR_pidfd_open,identity.tgid,0);
-        if(pidfd<0)return false;
-        int source=syscall(__NR_pidfd_getfd,pidfd,fd,0);
-        int saved=errno;
-        close(pidfd);
-        if(source<0){errno=saved;return false;}
-
-        const size_t capacity=std::min<size_t>(count,size_t{1}<<20);
-        if(capacity<sizeof(LinuxDirent64)){close(source);return false;}
-        std::vector<char> input(capacity);
-        std::vector<char> output;
-        output.reserve(capacity);
-        for(;;) {
-            const ssize_t read=syscall(__NR_getdents64,source,input.data(),capacity);
-            if(read<0){close(source);return false;}
-            if(read==0)break;
-            size_t offset=0;
-            while(offset+offsetof(LinuxDirent64,d_name)<=size_t(read)) {
-                auto* entry=reinterpret_cast<LinuxDirent64*>(input.data()+offset);
-                if(entry->d_reclen<offsetof(LinuxDirent64,d_name)+1||
-                   offset+entry->d_reclen>size_t(read))break;
-                const char* nameEnd=static_cast<const char*>(
-                    memchr(entry->d_name,'\0',entry->d_reclen-offsetof(LinuxDirent64,d_name)));
-                if(!nameEnd)break;
-                const std::string name(entry->d_name);
-                const bool hide=kind==1?containsName(hiddenDirs_,name):
-                    containsName(hiddenPackages_,name);
-                if(!hide) {
-                    const char* start=input.data()+offset;
-                    output.insert(output.end(),start,start+entry->d_reclen);
-                }
-                offset+=entry->d_reclen;
-            }
-            if(!output.empty())break;
-        }
-        close(source);
-        if(output.empty()){result(response,0,0);return true;}
-        if(!write_memory(request.pid,dirp,output.data(),output.size())) {
-            result(response,-EFAULT);
-            return true;
-        }
-        result(response,0,ssize_t(output.size()));
-        return true;
-    }
-    bool handleNewfstatat(const seccomp_notif& request,seccomp_notif_resp& response) {
-        const auto& args=request.data.args;
-        std::string path;
-        if(!read_cstring(request.pid,args[1],path)||path.empty()||path[0]!='/')return false;
-        path=stripTrailingSlashes(std::move(path));
-        if(path=="/data/app") {
-            struct stat statusBuffer{};
-            if(stat("/data/app",&statusBuffer)!=0)return false;
-            const int visible=visibleAppDirectoryCount();
-            statusBuffer.st_nlink=nlink_t(2+visible);
-            statusBuffer.st_size=visible>0?off_t(100LL*visible):0;
-            if(!write_memory(request.pid,args[2],&statusBuffer,sizeof(statusBuffer)))return false;
-            result(response,0,0);
-            return true;
-        }
-        if(hiddenPath(path)) {
-            result(response,-ENOENT);
-            return true;
-        }
-        return false;
-    }
-    bool handlePathAccess(const seccomp_notif& request,seccomp_notif_resp& response) {
-        std::string path;
-        if(!read_cstring(request.pid,request.data.args[1],path)||path.empty()||path[0]!='/')return false;
-        path=stripTrailingSlashes(std::move(path));
-        if(hiddenPath(path)) {
-            result(response,-ENOENT);
-            return true;
-        }
-        return false;
-    }
-#ifdef __NR_statx
-    bool handleStatx(const seccomp_notif& request,seccomp_notif_resp& response) {
-        const auto& args=request.data.args;
-        std::string path;
-        if(!read_cstring(request.pid,args[1],path)||path.empty()||path[0]!='/')return false;
-        path=stripTrailingSlashes(std::move(path));
-        if(path=="/data/app") {
-            struct statx statusBuffer{};
-            if(syscall(__NR_statx,AT_FDCWD,"/data/app",0,STATX_BASIC_STATS,&statusBuffer)!=0)return false;
-            const int visible=visibleAppDirectoryCount();
-            statusBuffer.stx_nlink=uint32_t(2+visible);
-            statusBuffer.stx_size=visible>0?uint64_t(100LL*visible):0;
-            if(!write_memory(request.pid,args[4],&statusBuffer,sizeof(statusBuffer)))return false;
-            result(response,0,0);
-            return true;
-        }
-        if(hiddenPath(path)) {
-            result(response,-ENOENT);
-            return true;
-        }
-        return false;
-    }
-#endif
-    bool handleViewFile(const seccomp_notif& request,seccomp_notif_resp& response) {
-        if(!view_)return false;
-        try {
-            switch(request.data.nr) {
-                case __NR_getdents64:return handleGetdents64(request,response);
-                case __NR_newfstatat:return handleNewfstatat(request,response);
-#ifdef __NR_statx
-                case __NR_statx:return handleStatx(request,response);
-#endif
-#ifdef __NR_faccessat
-                case __NR_faccessat:return handlePathAccess(request,response);
-#endif
-#ifdef __NR_faccessat2
-                case __NR_faccessat2:return handlePathAccess(request,response);
-#endif
-#ifdef __NR_readlinkat
-                case __NR_readlinkat:return handlePathAccess(request,response);
-#endif
-                default:return false;
-            }
-        } catch(...) {
-            return false;
-        }
-    }
     bool respond(const seccomp_notif& request,seccomp_notif_resp& response) {
         if(!births())return false;
         if(app_ioctl(request,response))return true;
@@ -539,7 +293,6 @@ class Session {
             // before the new task can send its first notification.
             return watch(request.pid);
         }
-        if(handleViewFile(request,response))return true;
         bool uidPriority = call.nr==__NR_getpriority;
 #ifdef __NR_setpriority
         uidPriority = uidPriority||call.nr==__NR_setpriority;
@@ -582,13 +335,7 @@ class Session {
         return true;
     }
 public:
-    bool prepare(int tid,std::vector<uint32_t> hidden,bool view=false,
-                 std::vector<std::string> hiddenDirs={},
-                 std::vector<std::string> hiddenPackages={}) {
-        carriers_.reserve(8);hidden_=std::move(hidden);view_=view;
-        hiddenDirs_=std::move(hiddenDirs);hiddenPackages_=std::move(hiddenPackages);
-        states_[tid]=State{};return watch(tid);
-    }
+    bool prepare(int tid,std::vector<uint32_t> hidden) {carriers_.reserve(8);hidden_=std::move(hidden);states_[tid]=State{};return watch(tid);}
     void serve(int listener) noexcept {
         listener_=listener;
         for(;;) {
@@ -649,27 +396,13 @@ void companion(int client) {
     int listener=-1;
     try {
         Hello hello{};ucred peer{};socklen_t length=sizeof(peer);
-        if(!transfer(client,&hello,sizeof(hello),false)||hello.version!=4||hello.view>1||hello.hiddenCount>128)return;
-        const int appId=int(hello.uid)%100000;
-        const bool normalUid=appId>=10000&&appId<=19999;
-        const bool specialUid=appId>=90000&&appId<=99999;
-        if(!normalUid&&!(specialUid&&(hello.view||hello.hiddenCount>0)))return;
-        if(hello.view&&(hello.viewUid%100000<10000||hello.viewUid%100000>19999))return;
+        if(!transfer(client,&hello,sizeof(hello),false)||hello.version!=3||hello.hiddenCount>128||hello.uid%100000<10000||hello.uid%100000>19999)return;
         if(getsockopt(client,SOL_SOCKET,SO_PEERCRED,&peer,&length)||(peer.pid!=int(hello.pid)&&peer.uid!=0))return;
         Identity identity;if(!status(hello.tid,identity)||identity.tgid!=int(hello.pid)||(identity.uid!=0&&identity.uid!=int(hello.uid)))return;
         std::vector<uint32_t> hidden(hello.hiddenCount);
         if(!hidden.empty()&&!transfer(client,hidden.data(),hidden.size()*sizeof(uint32_t),false))return;
         for(auto uid:hidden)if(uid==hello.uid||uid/100000!=hello.uid/100000||uid%100000<10000||uid%100000>19999)return;
-        hma_view::Policy viewPolicy;
-        if(hello.view&&!hma_view::load(hello.viewUid,viewPolicy))return;
-#ifdef __ANDROID__
-        if(hello.view)__android_log_print(ANDROID_LOG_INFO,"HMA-View",
-            "uid=%u view_uid=%u hidden_dirs=%zu hidden_packages=%zu",
-            hello.uid,hello.viewUid,viewPolicy.appDirectories.size(),viewPolicy.hiddenPackages.size());
-#endif
-        Session session;
-        if(!session.prepare(hello.tid,std::move(hidden),hello.view!=0,
-            std::move(viewPolicy.appDirectories),std::move(viewPolicy.hiddenPackages)))return;
+        Session session;if(!session.prepare(hello.tid,std::move(hidden)))return;
         char ready='R';if(!transfer(client,&ready,1,true))return;
         char byte=0;alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))]{};
         iovec payload{&byte,1};msghdr message{};message.msg_iov=&payload;message.msg_iovlen=1;

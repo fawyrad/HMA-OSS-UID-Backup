@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.os.FileObserver
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
-import android.os.SystemProperties
 import android.provider.Settings
 import icu.nullptr.hidemyapplist.common.AppPresets
 import icu.nullptr.hidemyapplist.common.BuiltinDefaultConfig
@@ -48,7 +47,6 @@ import org.frknkrc44.hma_oss.zygote.hook.InstallerHookTarget33
 import org.frknkrc44.hma_oss.zygote.hook.InstallerHookTarget34
 import org.frknkrc44.hma_oss.zygote.hook.PermissionManagerHook
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookPMN
-import org.frknkrc44.hma_oss.zygote.hook.PmsHookUid
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget29
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget30
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget31
@@ -350,7 +348,6 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
         frameworkHooks.add(UsageStatsHook())
         frameworkHooks.add(DpmHook())
         frameworkHooks.add(PmsHookPMN())
-        frameworkHooks.add(PmsHookUid())
         frameworkHooks.add(AccountManagerHook())
 
         // this detection is fixed at QPR2 Beta6, thanks avira for finding this
@@ -647,6 +644,7 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
 
             config.set(newConfig)
             updateFuseFixerFlag(newConfig)
+            if (!newConfig.uidFilterEnabled || newConfig.uidFilterRevision != 3) uidPublisher.disableImmediately()
 
             // remove filter counts for apps if they are not in config
             dataHolder.removeFilterCountsNotIn(newConfig.scope.keys)
@@ -986,80 +984,22 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
     }
 
     /**
-     * Mirrors the current FuseFixer switches into tiny files the native loader
+     * Mirrors the current FuseFixer switch into a tiny file the native loader
      * can read before a MediaProvider process specializes.
      */
     private fun updateFuseFixerFlag(config: JsonConfig = getConfig()) {
         if (!this::dataDir.isInitialized) return
 
         try {
-            val flagFile = File(dataDir, "fusefixer")
-            val disabledFile = File(dataDir, "fusefixer_disabled_uids")
-            val oldFlag = readConfigFile(flagFile)
-            val oldDisabled = readConfigFile(disabledFile)
-            val flag = if (config.fuseFixerEnabled) "1" else "0"
-
-            writeConfigFile(
-                flagFile,
-                flag,
-            )
-
-            val disabledUids = mutableSetOf<Int>()
-            binderLocalScope {
-                for (userId in UserManagerUtils.userIds) {
-                    for (app in pms.getInstalledApplicationsCompat(0L, userId)) {
-                        if (config.scope[app.packageName]?.fuseFixerForApp == false) {
-                            disabledUids.add(app.uid)
-                        }
-                    }
-                }
-            }
-
-            val uidPolicy = buildString {
-                append("HMA_FUSEFIX_1\n")
-                disabledUids.sorted().forEach { append(it).append('\n') }
-            }
-            writeConfigFile(disabledFile, uidPolicy)
-
-            if ((oldFlag != flag || oldDisabled != uidPolicy) &&
-                managerWorkMode == Constants.MANAGER_WORK_MODE_OK &&
-                SystemProperties.getBoolean("sys.boot_completed", false)) {
-                restartMediaProvider()
+            val flag = File(dataDir, "fusefixer")
+            val temp = File("$dataDir/fusefixer.tmp")
+            temp.writeText(if (config.fuseFixerEnabled) "1" else "0")
+            if (!temp.renameTo(flag)) {
+                temp.delete()
+                flag.writeText(if (config.fuseFixerEnabled) "1" else "0")
             }
         } catch (cause: Throwable) {
             logW(TAG, cause) { "Failed to update FuseFixer flag" }
-        }
-    }
-
-    private fun readConfigFile(file: File): String? =
-        runCatching { if (file.isFile) file.readText() else null }.getOrNull()
-
-    private fun writeConfigFile(file: File, content: String) {
-        val temp = File(file.parentFile, "${file.name}.tmp")
-        temp.writeText(content)
-        if (!temp.renameTo(file)) {
-            temp.delete()
-            file.writeText(content)
-        }
-    }
-
-    private fun restartMediaProvider() {
-        val packages = arrayOf(
-            "com.android.providers.media.module",
-            "com.google.android.providers.media.module",
-        )
-        try {
-            binderLocalScope {
-                for (userId in UserManagerUtils.userIds) {
-                    for (packageName in packages) {
-                        runCatching {
-                            ActivityManagerUtils.forceStopPackage(packageName, userId)
-                        }
-                    }
-                }
-            }
-        } catch (cause: Throwable) {
-            logW(TAG, cause) { "Failed to restart MediaProvider" }
         }
     }
 

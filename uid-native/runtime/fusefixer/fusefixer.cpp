@@ -15,32 +15,7 @@
 #include "logging.h"
 
 #include "fuse.h"
-#include "fusefixer_bridge.h"
 #include <jni.h>
-
-static thread_local uid_t g_current_fuse_uid = 0;
-
-static bool should_apply_fuse_fix() {
-    return g_current_fuse_uid == 0 ||
-           fusefixer_bridge_is_enabled_for_uid(g_current_fuse_uid);
-}
-
-struct fuse_ctx_raw {
-    uid_t uid;
-};
-
-using FuseReqCtxFn = const fuse_ctx_raw* (*)(fuse_req_t);
-
-static FuseReqCtxFn fuse_req_ctx_fn = nullptr;
-static void* (*old_fuse_req_userdata)(fuse_req_t) = nullptr;
-
-static void* my_fuse_req_userdata(fuse_req_t req) {
-    if (fuse_req_ctx_fn != nullptr && req != nullptr) {
-        const fuse_ctx_raw* ctx = fuse_req_ctx_fn(req);
-        if (ctx != nullptr) g_current_fuse_uid = ctx->uid;
-    }
-    return old_fuse_req_userdata(req);
-}
 
 // https://cs.android.com/android/platform/superproject/main/+/main:bionic/libc/upstream-openbsd/lib/libc/string/strcasecmp.c;l=35-88;drc=b364683ea65e24070c77f1673a8c155665eb894e
 
@@ -249,7 +224,6 @@ static HookFunType hook_func = nullptr;
 
 bool (*old_is_package_owned_path)(const std::string& path, const std::string& fuse_path);
 bool my_is_package_owned_path(const std::string& path, const std::string& fuse_path) {
-    if (!should_apply_fuse_fix()) return old_is_package_owned_path(path, fuse_path);
     if (has_default_ignorable_code_point(path)) [[unlikely]] {
         std::string new_path{path};
         remove_default_ignorable_code_point(new_path);
@@ -262,10 +236,6 @@ bool my_is_package_owned_path(const std::string& path, const std::string& fuse_p
 
 bool (*old_is_app_accessible_path)(struct fuse* fuse, const std::string& path, uid_t uid);
 bool my_is_app_accessible_path(struct fuse* fuse, const std::string& path, uid_t uid) {
-    g_current_fuse_uid = uid;
-    if (!fusefixer_bridge_is_enabled_for_uid(uid)) {
-        return old_is_app_accessible_path(fuse, path, uid);
-    }
     if (has_default_ignorable_code_point(path)) [[unlikely]] {
         std::string new_path{path};
         remove_default_ignorable_code_point(new_path);
@@ -280,7 +250,6 @@ bool my_is_app_accessible_path(struct fuse* fuse, const std::string& path, uid_t
 // https://cs.android.com/android/platform/superproject/main/+/main:packages/providers/MediaProvider/jni/FuseDaemon.cpp;l=699-701;drc=61197364367c9e404c7da6900658f1b16c42d0da
 bool (*old_is_bpf_backing_path)(const std::string& path);
 bool my_is_bpf_backing_path(const std::string& path) {
-    if (!should_apply_fuse_fix()) return old_is_bpf_backing_path(path);
     bool res;
     if (has_default_ignorable_code_point(path)) [[unlikely]] {
         std::string new_path{path};
@@ -298,7 +267,6 @@ bool my_is_bpf_backing_path(const std::string& path) {
 // only NodeCompare uses strcasecmp
 int (*old_strcasecmp)(const char *s1, const char *s2);
 int my_strcasecmp(const char *s1, const char *s2) {
-    if (!should_apply_fuse_fix()) return old_strcasecmp(s1, s2);
     return strcasecmp_fix(s1, s2);
 }
 
@@ -307,7 +275,6 @@ int my_strcasecmp(const char *s1, const char *s2) {
 // https://cs.android.com/android/platform/superproject/main/+/main:system/libbase/strings.cpp;l=119;drc=61197364367c9e404c7da6900658f1b16c42d0da
 bool (*old_EqualsIgnoreCase)(std::string_view lhs, std::string_view rhs);
 bool my_EqualsIgnoreCase(std::string_view lhs, std::string_view rhs) {
-    if (!should_apply_fuse_fix()) return old_EqualsIgnoreCase(lhs, rhs);
     return svcasecmp_fix(lhs, rhs) == 0;
 }
 
@@ -468,50 +435,6 @@ static bool find_fuse_jni(uintptr_t &base_addr, size_t &load_sz) {
         return reinterpret_cast<Callback*>(data)->operator()(*info) ? 1 : 0;
     }, &callback);
     return found;
-}
-
-static bool install_fuse_request_uid_hook() {
-    std::string path;
-    uintptr_t base = 0;
-    maps_scan::MapInfo::ForEach([&](const maps_scan::MapInfo& info) -> bool {
-        if (info.offset == 0 &&
-            info.path.find("libfuse.so") != std::string::npos) {
-            path = info.path;
-            base = info.start;
-            return false;
-        }
-        return true;
-    });
-    if (path.empty()) {
-        LOGW("libfuse.so not found; per-app FuseFixer gating falls back to access checks");
-        return false;
-    }
-
-    elf_parser::Elf elf{};
-    if (!elf.InitFromFile(path, base, true, 0)) {
-        LOGW("failed to parse libfuse.so for the request uid hook");
-        return false;
-    }
-
-    auto userdata = elf.getSymbAddress("fuse_req_userdata");
-    auto ctx = elf.getSymbAddress("fuse_req_ctx");
-    if (!userdata || !ctx) {
-        LOGW("libfuse request uid symbols not found");
-        return false;
-    }
-
-    fuse_req_ctx_fn = reinterpret_cast<FuseReqCtxFn>(ctx);
-    const int result = hook_func(
-        userdata, (void *) my_fuse_req_userdata, (void **) &old_fuse_req_userdata);
-    if (result != 0) {
-        LOGE("hook fuse_req_userdata failed: %d", result);
-        fuse_req_ctx_fn = nullptr;
-        old_fuse_req_userdata = nullptr;
-        return false;
-    }
-
-    LOGI("hooked fuse_req_userdata for per-app FuseFixer gating");
-    return true;
 }
 
 static bool install_fuse_hooks(uintptr_t base_addr, size_t load_sz) {
@@ -687,7 +610,6 @@ static bool install_fuse_hooks(uintptr_t base_addr, size_t load_sz) {
             }
         }
 
-    install_fuse_request_uid_hook();
     return true;
 }
 

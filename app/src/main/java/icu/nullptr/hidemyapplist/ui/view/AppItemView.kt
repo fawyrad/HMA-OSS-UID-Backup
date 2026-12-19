@@ -30,24 +30,17 @@ class AppItemView @JvmOverloads constructor(
         hideEnabled: Boolean,
         globalUidFilterEnabled: Boolean,
         uidFilterActive: Boolean,
-        globalFuseFixerEnabled: Boolean,
-        fuseFixerForApp: Boolean,
     ) {
         if (!hideEnabled) {
             binding.enabled.visibility = GONE
             return
         }
-        val uidRes = when {
-            !globalUidFilterEnabled -> R.string.app_hide_enabled
+        val resId = when {
+            !globalUidFilterEnabled -> R.string.enabled
             uidFilterActive -> R.string.app_uid_filter_enabled_active
             else -> R.string.app_uid_filter_enabled_inactive
         }
-        val fuseRes = if (globalFuseFixerEnabled && fuseFixerForApp) {
-            R.string.app_fuse_fixer_enabled
-        } else {
-            R.string.app_fuse_fixer_disabled
-        }
-        binding.enabled.text = context.getString(uidRes) + context.getString(fuseRes)
+        binding.enabled.setText(resId)
         binding.enabled.visibility = VISIBLE
     }
 

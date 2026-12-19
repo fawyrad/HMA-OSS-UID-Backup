@@ -50,13 +50,10 @@ class AppManageAdapter(
         override fun bind(packageName: String) {
             (itemView as AppItemView).let {
                 it.load(packageName)
-                val appConfig = ConfigManager.getAppConfig(packageName)
                 it.updateManageStatus(
                     hideEnabled = ConfigManager.isHideEnabled(packageName),
                     globalUidFilterEnabled = globalUidFilterEnabled,
                     uidFilterActive = packageName in eligibleUidPackages,
-                    globalFuseFixerEnabled = ConfigManager.fuseFixerEnabled,
-                    fuseFixerForApp = appConfig?.fuseFixerForApp == true,
                 )
             }
         }

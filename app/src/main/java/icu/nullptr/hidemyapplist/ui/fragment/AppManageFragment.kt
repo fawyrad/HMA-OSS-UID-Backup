@@ -71,7 +71,6 @@ class AppManageFragment : AppSelectFragment() {
     override fun onResume() {
         super.onResume()
         refreshUidState(triggerSort = true)
-        adapter.notifyDataSetChanged()
     }
 
     override fun onPause() {

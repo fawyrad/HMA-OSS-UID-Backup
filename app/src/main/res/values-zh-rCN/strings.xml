@@ -5,12 +5,6 @@
     <string name="uid_filter_per_app_bulk_summary">默认随应用隐藏一起开启（目标应用重开后生效）</string>
     <string name="app_uid_filter_enabled_active">✅✅隐藏已启用，UID过滤也已启用</string>
     <string name="app_uid_filter_enabled_inactive">✅❌隐藏已启用，UID过滤并未启用</string>
-    <string name="app_hide_enabled">✅隐藏已启用</string>
-    <string name="app_fuse_fixer">FuseFixer</string>
-    <string name="app_fuse_fixer_single_summary">仅为当前应用启用 FuseFixer；切换后会重启 MediaProvider</string>
-    <string name="app_fuse_fixer_bulk_summary">随应用隐藏一起应用；重启 MediaProvider 后生效</string>
-    <string name="app_fuse_fixer_enabled">，✅FuseFixer已启用</string>
-    <string name="app_fuse_fixer_disabled">，❌FuseFixer未启用</string>
     <string name="uid_filter_fail_system_app">无法开启 UID 过滤：系统应用不支持</string>
     <string name="uid_filter_fail_shared_system">无法开启 UID 过滤：与系统或排除应用共享 UID，不支持</string>
     <string name="uid_filter_fail_excluded">无法开启 UID 过滤：管理器与 Root 管理器不支持</string>

@@ -4,10 +4,8 @@ import android.os.Binder
 import icu.nullptr.hidemyapplist.common.Constants
 import icu.nullptr.hidemyapplist.common.settings_presets.ReplacementItem
 import org.frknkrc44.hma_oss.zygote.service.UserService
-import org.frknkrc44.hma_oss.zygote.util.IsolatedProcessResolver
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
 import org.frknkrc44.hma_oss.zygote.util.ServiceUtils.binderLocalScope
-import org.frknkrc44.hma_oss.zygote.util.UidPackageResolution
 
 interface IFrameworkHook {
     @Suppress("PropertyName")
@@ -35,31 +33,9 @@ interface IFrameworkHook {
     fun getPackagesForUidLocal(callingUid: Int = Binder.getCallingUid()): Array<String> {
         if (callingUid == Constants.UID_SYSTEM) return arrayOf()
 
-        val packages = service.dataHolder.getOrPutUidPackageCache(callingUid) {
-            UidPackageResolution.guard {
-                binderLocalScope { service.pms.getPackagesForUid(callingUid) }
-            }
+        return service.dataHolder.getOrPutUidPackageCache(callingUid) {
+            binderLocalScope { service.pms.getPackagesForUid(callingUid) }
         }
-        if (packages.isNotEmpty()) return packages
-
-        // Isolated processes have an isolated UID but no package-manager
-        // identity. Resolve their owning package from /proc so the same HMA
-        // scope applies to them as to the app that created them.
-        if (callingUid == Binder.getCallingUid()) {
-            val pid = Binder.getCallingPid()
-            IsolatedProcessResolver.resolve(callingUid, pid)?.let {
-                return arrayOf(it)
-            }
-            IsolatedProcessResolver.resolveOwnerUid(callingUid, pid)?.let { ownerUid ->
-                val ownerPackages = service.dataHolder.getOrPutUidPackageCache(ownerUid) {
-                    UidPackageResolution.guard {
-                        binderLocalScope { service.pms.getPackagesForUid(ownerUid) }
-                    }
-                }
-                if (ownerPackages.isNotEmpty()) return ownerPackages
-            }
-        }
-        return packages
     }
 
     fun handleSettings(caller: String, replacementItem: ReplacementItem): ReplacementItem? = null

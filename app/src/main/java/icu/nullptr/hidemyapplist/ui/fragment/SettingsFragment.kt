@@ -358,8 +358,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
                             var complete = false
                             for (attempt in 0 until 300) {
                                 val status = ServiceClient.uidFilterStatus
-                                if ((enabled && status.startsWith("READY ")) ||
-                                    (!enabled && (status == "OFF" || status.startsWith("READY_VIEW")))) {
+                                if ((enabled && status.startsWith("READY ")) || (!enabled && status == "OFF")) {
                                     complete = true
                                     break
                                 }

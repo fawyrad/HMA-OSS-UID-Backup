@@ -6,10 +6,6 @@ internal object UidFilterStatus {
             val count = status.removePrefix("READY ").trim().toIntOrNull()
             if (count != null && count >= 0) "✅ 已为 ${count} 个应用配置 UID 过滤" else "⚠️ 状态读取失败"
         }
-        status.startsWith("READY_VIEW") -> {
-            val count = status.removePrefix("READY_VIEW").trim().toIntOrNull()
-            if (count != null && count >= 0) "✅ UID 过滤已关闭，文件视图已覆盖 ${count} 个应用" else "⚠️ 状态读取失败"
-        }
         status == "OFF" -> "⚪ UID 过滤已关闭"
         status == "WAITING_BOOT" -> "⏳ 等待系统启动完成"
         status == "PENDING" -> "⏳ 正在准备 UID 过滤"
