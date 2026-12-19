@@ -7,6 +7,7 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <dirent.h>
+#include <utility>
 #include <linux/audit.h>
 #include <linux/seccomp.h>
 #include <sys/prctl.h>
@@ -16,6 +17,7 @@
 #include "uid_policy_budget.hpp"
 #include "uid_rule.hpp"
 #include "uid_notification.hpp"
+#include "app_view_policy.hpp"
 #include <android/log.h>
 
 namespace {
@@ -70,16 +72,35 @@ bool HmaUidFilter::prepareCompanion() noexcept {
     if (companion_ >= 0) return true;
     companion_ = api_->connectCompanion();
     if (companion_ < 0) return false;
-    if (hma_uid::notification::prepare(companion_, uint32_t(uid_),hidden_)) return true;
+    if (hma_uid::notification::prepare(companion_, uint32_t(uid_),hidden_,view_,
+            view_ ? uint32_t(viewUid_) : 0u)) return true;
     close(companion_); companion_ = -1;
     return false;
 }
 
-void HmaUidFilter::prepare(zygisk::Api* api, int uid) noexcept {
-    if (uid < 0 || uid % 100000 < 10000 || uid % 100000 > 19999) return;
+void HmaUidFilter::prepare(zygisk::Api* api, int uid, bool includeUidRules, int viewUid) noexcept {
+    if (uid < 0) return;
+    const int appId = uid % 100000;
+    const bool canFilterUid = appId >= 10000 && appId <= 19999;
+    const bool canView = appId >= 90000 && appId <= 99999;
+    if (!canFilterUid && !canView) return;
     if (api->getFlags() & zygisk::PROCESS_GRANTED_ROOT) return;
     try {
-        if (!read_rules(uid, hidden_)) return;
+        std::vector<uint32_t> hidden;
+        int policyUid = viewUid;
+        if (policyUid < 0 || policyUid % 100000 < 10000 || policyUid % 100000 > 19999) {
+            policyUid = canFilterUid ? uid : -1;
+        }
+        const int uidRuleUid = canFilterUid ? uid : policyUid;
+        const bool hasHidden = includeUidRules && uidRuleUid >= 0 &&
+            read_rules(uidRuleUid, hidden);
+        hma_view::Policy viewPolicy;
+        const bool hasView = policyUid >= 0 &&
+            hma_view::load(uint32_t(policyUid), viewPolicy);
+        if (!hasHidden && !hasView) return;
+        hidden_ = std::move(hidden);
+        view_ = hasView;
+        viewUid_ = hasView ? policyUid : -1;
         Dl_info info{};
         void* symbol = dlsym(RTLD_DEFAULT, "_Z22set_app_seccomp_filterv");
         if (!symbol || !dladdr(symbol, &info) || !info.dli_fname || stat(info.dli_fname, &runtime_)) return;
@@ -102,7 +123,7 @@ int HmaUidFilter::intercept(int option, unsigned long second, unsigned long thir
             const auto& original = *reinterpret_cast<const sock_fprog*>(third);
             std::vector<sock_filter> merged;
             if (original.len <= BPF_MAXINSNS &&
-                uid_filter::detail::merge_with_budget(original, hma_uid::notification::rule(self->hidden_), merged) &&
+                uid_filter::detail::merge_with_budget(original, hma_uid::notification::rule(self->hidden_, self->view_), merged) &&
                 self->prepareCompanion()) {
                 const int listener=hma_uid::notification::install(merged);
                 if (listener >= 0) {
@@ -118,7 +139,7 @@ int HmaUidFilter::intercept(int option, unsigned long second, unsigned long thir
                     if(self->companion_>=0){close(self->companion_);self->companion_=-1;}
                     self->installed_ = true;
                     __android_log_print(delivered==hma_uid::notification::Delivery::acknowledged ? ANDROID_LOG_INFO : ANDROID_LOG_WARN,
-                        "HMA-UID", "uid=%d mode=notify merged=%zu hidden=%zu handoff=%d", self->uid_, merged.size(), self->hidden_.size(), int(delivered));
+                        "HMA-UID", "uid=%d mode=notify merged=%zu hidden=%zu view=%d handoff=%d", self->uid_, merged.size(), self->hidden_.size(), int(self->view_), int(delivered));
                     errno=saved_errno;
                     return 0;
                 }

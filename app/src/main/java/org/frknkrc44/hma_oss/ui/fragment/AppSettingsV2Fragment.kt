@@ -57,6 +57,10 @@ import org.frknkrc44.hma_oss.ui.util.PresetUtils
 class AppSettingsV2Fragment : Fragment(R.layout.fragment_settings) {
     companion object {
         private const val TAG = "AppSettingsV2Fragment"
+        private val MEDIA_PROVIDER_PACKAGES = arrayOf(
+            "com.android.providers.media.module",
+            "com.google.android.providers.media.module",
+        )
     }
 
     private var argsOverride: AppSettingsV2FragmentArgs? = null
@@ -131,6 +135,21 @@ class AppSettingsV2Fragment : Fragment(R.layout.fragment_settings) {
         }
     }
 
+    fun restartMediaProvider() {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                val users = runCatching {
+                    ServiceClient.getUserProfiles()
+                }.getOrNull() ?: intArrayOf(0)
+                for (user in users) {
+                    for (packageName in MEDIA_PROVIDER_PACKAGES) {
+                        runCatching { ServiceClient.forceStop(packageName, user) }
+                    }
+                }
+            }
+        }
+    }
+
     private fun onBack() {
         if (!parentFragmentManager.popBackStackImmediate()) {
             saveConfig()
@@ -192,6 +211,7 @@ class AppSettingsV2Fragment : Fragment(R.layout.fragment_settings) {
             return when (key) {
                 "enableHide" -> pack.enabled
                 "uidFilterForApp" -> uidFilterCheckedProvider()
+                "fuseFixerForApp" -> pack.config.fuseFixerForApp
                 "excludeSystemApps" -> pack.config.excludeSystemApps
                 "hideInstallationSource" -> pack.config.hideInstallationSource
                 "hideSystemInstallationSource" -> pack.config.hideSystemInstallationSource
@@ -206,6 +226,7 @@ class AppSettingsV2Fragment : Fragment(R.layout.fragment_settings) {
             when (key) {
                 "enableHide" -> pack.enabled = value
                 "uidFilterForApp" -> pack.config.uidFilterForApp = value
+                "fuseFixerForApp" -> pack.config.fuseFixerForApp = value
                 "excludeSystemApps" -> pack.config.excludeSystemApps = value
                 "hideInstallationSource" -> pack.config.hideInstallationSource = value
                 "hideSystemInstallationSource" -> pack.config.hideSystemInstallationSource = value
@@ -418,6 +439,28 @@ class AppSettingsV2Fragment : Fragment(R.layout.fragment_settings) {
                 }
                 false
             }
+
+            val fuseFixerPref = findPreference<SwitchPreferenceCompat>("fuseFixerForApp")
+            fuseFixerPref?.setSummary(
+                if (pack.mode == AppConstants.APP_CONFIG_MODE_SINGLE) {
+                    R.string.app_fuse_fixer_single_summary
+                } else {
+                    R.string.app_fuse_fixer_bulk_summary
+                }
+            )
+            fuseFixerPref?.setOnPreferenceChangeListener { preference, newValue ->
+                if (!pack.enabled) return@setOnPreferenceChangeListener false
+                val target = newValue as Boolean
+                pack.config.fuseFixerForApp = target
+                (preference as SwitchPreferenceCompat).isChecked = target
+                parent.saveConfig(force = true)
+                if (pack.mode == AppConstants.APP_CONFIG_MODE_SINGLE &&
+                    ConfigManager.fuseFixerEnabled) {
+                    parent.restartMediaProvider()
+                }
+                false
+            }
+
             findPreference<Preference>("appInfo")?.let {
                 if (pack.mode != AppConstants.APP_CONFIG_MODE_SINGLE) {
                     it.icon = R.drawable.outline_storage_24.asDrawable(requireContext())

@@ -9,6 +9,7 @@
 #include <jni.h>
 #include <android/api-level.h>
 #include <sys/system_properties.h>
+#include <sys/stat.h>
 
 #include <stdlib.h>
 #include <string.h> // NOLINT(*-deprecated-headers)
@@ -58,9 +59,21 @@ const char *get_package_name(const char *data_dir, const char *process_name) {
 }
 
 void ZygoteLoaderModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
-    if (!(args->is_child_zygote && *args->is_child_zygote)) uidFilter.prepare(api, args->uid);
     RAIIStr process_name = get_string_data(env, args->nice_name);
     RAIIStr data_dir = get_string_data(env, args->app_data_dir);
+    int viewUid = args->uid;
+    if (data_dir) {
+        struct stat dataStat{};
+        if (stat(data_dir, &dataStat) == 0) {
+            const int owner = int(dataStat.st_uid);
+            if (owner % 100000 >= 10000 && owner % 100000 <= 19999) {
+                viewUid = owner;
+            }
+        }
+    }
+    // Normal app processes get UID rules plus the native file view. App
+    // zygote/isolated UIDs use the owning app's policy for both.
+    uidFilter.prepare(api, args->uid, true, viewUid);
 
     if (!process_name || !data_dir) {
         LOGD("skip injecting into %d because its process_name or app_data_dir is null", args->uid);

@@ -1,10 +1,21 @@
 # 增强更新记录
 
+## 通用应用文件视图（实验）
+
+- 为 HMA 作用域内调用者发布独立的原生文件视图策略（`/data/app` 目录与隐藏包名），普通 App 进程通过原生 companion 和 seccomp 过滤 `getdents64`、`newfstatat`、`statx`、`faccessat`、`faccessat2`、`readlinkat`，让 `/data/app`、`/data/user`、`/data/data` 等文件观察与 HMA 包列表一致。
+- 该适配独立于 UID 过滤开关；关闭 UID 过滤、只保留应用列表隐藏时仍生效。隔离/app-zygote 进程按所属应用的策略处理。
+- 已验证 HMA Detector 1.3（`com.wuying.hmadetector`）和 HMAL检测 1.2.3（`wu.hmal.detector`）不再通过文件系统观察检出隐藏应用。
+- 管理器状态兼容 `READY_VIEW`：关闭 UID 过滤后仍可看到文件视图覆盖的应用数量。
+- 原生文件视图实现参考并移植自 [qq2070006042-create/HMA-OSS-UID-Stealth](https://github.com/qq2070006042-create/HMA-OSS-UID-Stealth)（AGPL-3.0）。
+
 ## FuseFixer 独立开关
 
 - 管理器“设置”中新增 FuseFixer 开关，对应配置字段 `fuseFixerEnabled`，默认开启以保持原有行为。
 - 模块把开关状态同步到原生标志文件，MediaProvider 进程启动时读取；关闭后不加载 FuseFixer hook，开启后恢复。
 - 切换开关后会自动重启 MediaProvider，让新的开关状态在下一个 MediaProvider 进程生效。
+- 每个作用应用新增独立的 `fuseFixerForApp` 开关，位于应用设置的 UID 过滤下方；默认开启，全局 FuseFixer 开关仍为总开关。
+- 模块会发布启用 FuseFixer 的目标 UID 列表，原生层按 FUSE 请求的调用方 UID 决定是否执行零宽路径修复；切换单个应用后会重启 MediaProvider。
+- 应用管理列表在隐藏状态、UID 过滤状态后追加显示 FuseFixer 是否启用。
 
 ## ZygiskNext 默认设置
 

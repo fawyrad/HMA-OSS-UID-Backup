@@ -644,7 +644,6 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
 
             config.set(newConfig)
             updateFuseFixerFlag(newConfig)
-            if (!newConfig.uidFilterEnabled || newConfig.uidFilterRevision != 3) uidPublisher.disableImmediately()
 
             // remove filter counts for apps if they are not in config
             dataHolder.removeFilterCountsNotIn(newConfig.scope.keys)
@@ -984,22 +983,45 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
     }
 
     /**
-     * Mirrors the current FuseFixer switch into a tiny file the native loader
+     * Mirrors the current FuseFixer switches into tiny files the native loader
      * can read before a MediaProvider process specializes.
      */
     private fun updateFuseFixerFlag(config: JsonConfig = getConfig()) {
         if (!this::dataDir.isInitialized) return
 
         try {
-            val flag = File(dataDir, "fusefixer")
-            val temp = File("$dataDir/fusefixer.tmp")
-            temp.writeText(if (config.fuseFixerEnabled) "1" else "0")
-            if (!temp.renameTo(flag)) {
-                temp.delete()
-                flag.writeText(if (config.fuseFixerEnabled) "1" else "0")
+            writeConfigFile(
+                File(dataDir, "fusefixer"),
+                if (config.fuseFixerEnabled) "1" else "0",
+            )
+
+            val targetUids = mutableSetOf<Int>()
+            binderLocalScope {
+                for (userId in UserManagerUtils.userIds) {
+                    for (app in pms.getInstalledApplicationsCompat(0L, userId)) {
+                        if (config.scope[app.packageName]?.fuseFixerForApp == true) {
+                            targetUids.add(app.uid)
+                        }
+                    }
+                }
             }
+
+            val uidPolicy = buildString {
+                append("HMA_FUSEFIX_1\n")
+                targetUids.sorted().forEach { append(it).append('\n') }
+            }
+            writeConfigFile(File(dataDir, "fusefixer_uids"), uidPolicy)
         } catch (cause: Throwable) {
             logW(TAG, cause) { "Failed to update FuseFixer flag" }
+        }
+    }
+
+    private fun writeConfigFile(file: File, content: String) {
+        val temp = File(file.parentFile, "${file.name}.tmp")
+        temp.writeText(content)
+        if (!temp.renameTo(file)) {
+            temp.delete()
+            file.writeText(content)
         }
     }
 

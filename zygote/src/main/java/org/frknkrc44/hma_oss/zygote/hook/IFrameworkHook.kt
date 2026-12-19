@@ -4,6 +4,7 @@ import android.os.Binder
 import icu.nullptr.hidemyapplist.common.Constants
 import icu.nullptr.hidemyapplist.common.settings_presets.ReplacementItem
 import org.frknkrc44.hma_oss.zygote.service.UserService
+import org.frknkrc44.hma_oss.zygote.util.IsolatedProcessResolver
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
 import org.frknkrc44.hma_oss.zygote.util.ServiceUtils.binderLocalScope
 
@@ -33,9 +34,20 @@ interface IFrameworkHook {
     fun getPackagesForUidLocal(callingUid: Int = Binder.getCallingUid()): Array<String> {
         if (callingUid == Constants.UID_SYSTEM) return arrayOf()
 
-        return service.dataHolder.getOrPutUidPackageCache(callingUid) {
+        val packages = service.dataHolder.getOrPutUidPackageCache(callingUid) {
             binderLocalScope { service.pms.getPackagesForUid(callingUid) }
         }
+        if (packages.isNotEmpty()) return packages
+
+        // Isolated processes have an isolated UID but no package-manager
+        // identity. Resolve their owning package from /proc so the same HMA
+        // scope applies to them as to the app that created them.
+        if (callingUid == Binder.getCallingUid()) {
+            IsolatedProcessResolver.resolve(callingUid, Binder.getCallingPid())?.let {
+                return arrayOf(it)
+            }
+        }
+        return packages
     }
 
     fun handleSettings(caller: String, replacementItem: ReplacementItem): ReplacementItem? = null

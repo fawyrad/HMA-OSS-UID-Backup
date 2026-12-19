@@ -27,6 +27,14 @@
         android:summary="@string/uid_filter_per_app_single_summary"
         app:singleLineTitle="false" />
 
+    <SwitchPreferenceCompat
+        android:icon="@drawable/outline_sd_storage_24"
+        android:key="fuseFixerForApp"
+        android:dependency="enableHide"
+        android:title="@string/app_fuse_fixer"
+        android:summary="@string/app_fuse_fixer_single_summary"
+        app:singleLineTitle="false" />
+
     <PreferenceCategory
         android:dependency="enableHide"
         android:title="@string/preferences">

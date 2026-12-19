@@ -5,8 +5,12 @@
 #include <pthread.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <unordered_set>
+#include <utility>
 
 #include "dobby.h"
 #include "lsp_api.h"
@@ -21,6 +25,57 @@ constexpr const char *kMediaProviderPackages[] = {
         "com.android.providers.media.module",
         "com.google.android.providers.media.module",
 };
+
+bool g_hasPerAppPolicy = false;
+std::unordered_set<unsigned int> g_enabledUids;
+
+void loadFuseFixerUidPolicy() {
+    g_enabledUids.clear();
+    g_hasPerAppPolicy = false;
+
+    DIR *directory = opendir("/data/misc");
+    if (directory == nullptr) return;
+
+    struct dirent64 *entry;
+    while ((entry = readdir64(directory)) != nullptr) {
+        if (strncmp(entry->d_name, "hide_my_applist_", 16) != 0) continue;
+
+        char path[384]{};
+        snprintf(path, sizeof(path), "/data/misc/%s/fusefixer_uids", entry->d_name);
+        FILE *file = fopen(path, "re");
+        if (file == nullptr) continue;
+
+        char header[64]{};
+        if (!fgets(header, sizeof(header), file) ||
+            strcmp(header, "HMA_FUSEFIX_1\n") != 0) {
+            fclose(file);
+            continue;
+        }
+
+        bool valid = true;
+        std::unordered_set<unsigned int> uids;
+        char line[64]{};
+        while (fgets(line, sizeof(line), file) != nullptr) {
+            char *end = nullptr;
+            errno = 0;
+            const unsigned long uid = strtoul(line, &end, 10);
+            if (errno != 0 || end == line ||
+                (*end != '\n' && *end != '\r' && *end != '\0') ||
+                uid > 0x7fffffffUL) {
+                valid = false;
+                break;
+            }
+            uids.insert(static_cast<unsigned int>(uid));
+        }
+        fclose(file);
+        if (valid) {
+            g_enabledUids = std::move(uids);
+            g_hasPerAppPolicy = true;
+            break;
+        }
+    }
+    closedir(directory);
+}
 
 int ZygiskHook(void *func, void *replace, void **backup) {
     if (func == nullptr || replace == nullptr) return -1;
@@ -107,6 +162,11 @@ bool fusefixer_bridge_is_enabled_by_config() {
     return !found || enabled;
 }
 
+bool fusefixer_bridge_is_enabled_for_uid(unsigned int uid) {
+    // Keep the old behavior if an older configuration has no UID policy file.
+    return !g_hasPerAppPolicy || g_enabledUids.find(uid) != g_enabledUids.end();
+}
+
 void fusefixer_bridge_prepare() {
     static bool prepared = false;
     if (prepared) return;
@@ -117,6 +177,7 @@ void fusefixer_bridge_prepare() {
     entries.hook_func = &ZygiskHook;
     entries.unhook_func = nullptr;
     native_init(&entries);
+    loadFuseFixerUidPolicy();
 }
 
 bool fusefixer_bridge_start() {
