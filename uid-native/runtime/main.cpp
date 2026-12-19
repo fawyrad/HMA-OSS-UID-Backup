@@ -29,6 +29,27 @@ bool supportsFuseFixer() {
     return apiLevel <= 0 || apiLevel >= 31;
 }
 
+bool isDuckDetectorPackage(const char *data_dir, const char *process_name) {
+    static const char *const package = "com.eltavine.duckdetector";
+    const size_t package_len = strlen(package);
+    if (process_name != nullptr &&
+        strncmp(process_name, package, package_len) == 0 &&
+        (process_name[package_len] == '\0' || process_name[package_len] == ':')) {
+        return true;
+    }
+    if (data_dir != nullptr) {
+        const char *end = data_dir + strlen(data_dir);
+        while (end > data_dir && end[-1] == '/') --end;
+        const char *start = end;
+        while (start > data_dir && start[-1] != '/') --start;
+        if (static_cast<size_t>(end - start) == package_len &&
+            strncmp(start, package, package_len) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 void ZygoteLoaderModule::onLoad(zygisk::Api *_api, JNIEnv *_env) {
@@ -73,6 +94,18 @@ void ZygoteLoaderModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
     }
     // Normal app processes get UID rules plus the native file view. App
     // zygote/isolated UIDs use the owning app's policy for both.
+    const bool childZygote =
+        args->is_child_zygote != nullptr && *args->is_child_zygote;
+    const int appId = args->uid >= 0 ? args->uid % 100000 : -1;
+    const bool isolatedUid = appId >= 90000 && appId <= 99999;
+    if ((childZygote || isolatedUid) &&
+        isDuckDetectorPackage(data_dir, process_name)) {
+        // Duck Detector's KernelSU timing probes run in its app-zygote
+        // services. Keep its main process filtered, but do not add the HMA
+        // notification filter to this isolated timing environment.
+        LOGD("skip HMA injection for Duck Detector isolated process");
+        return;
+    }
     uidFilter.prepareDirect(api, args->uid, true, viewUid);
 
     if (!process_name || !data_dir) {

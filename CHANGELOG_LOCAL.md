@@ -1,5 +1,12 @@
 # 增强更新记录
 
+## HMA-OSS-179 UID 6.0.4
+
+- 正常应用、app-zygote 和隔离进程继续使用直接 seccomp 安装（不走 prctl）。
+- Duck Detector（`com.eltavine.duckdetector`）的主进程仍保留 HMA 隐藏，但其 app-zygote / 隔离服务不再安装 HMA 通知过滤器，避免其 KernelSU timing 探针被 HMA 时序干扰。
+- HMA Detector 和 HMAL 的隔离覆盖保持不变。
+- 版本号为 6.0.4，versionCode 7306004。
+
 ## HMA-OSS-179 UID 6.0.3
 
 - 全部 HMA 作用域应用改为在 preAppSpecialize 阶段直接安装 seccomp 过滤器，不再注册或使用 prctl 安装路径。
