@@ -65,7 +65,7 @@ class PmsHookUid : IFrameworkHook {
                     hookData.result = filtered.takeIf { it.isNotEmpty() }?.toTypedArray()
                     logD(TAG) {
                         "@$methodName: hid UID packages " +
-                            "${packages.contentToString()} -> ${filtered.contentToString()} " +
+                            "${packages.contentToString()} -> $filtered " +
                             "from ${callers.contentToString()}"
                     }
                 }
