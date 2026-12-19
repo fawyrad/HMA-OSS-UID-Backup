@@ -1,5 +1,11 @@
 # 增强更新记录
 
+## HMA-OSS-179 UID 6.0.1（网络问题测试版）
+
+- 暂时禁用 app-zygote / 隔离进程的 eager seccomp 直接安装，恢复原有 prctl 路径，用于定位部分机型的网络异常。
+- 保留系统端 UID/包名查询过滤、隔离调用者解析和 setpriority/ioprio 一致性修复。
+- 管理器与模块 versionCode 为 7306001。
+
 ## HMA-OSS-179 UID 6.0
 
 - 版本号从 5.2 提升到 6.0：管理器版本名、模块版本名、模块 versionCode 和发行 ZIP 名称统一更新。
