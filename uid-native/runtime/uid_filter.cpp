@@ -113,6 +113,43 @@ void HmaUidFilter::prepare(zygisk::Api* api, int uid, bool includeUidRules, int 
     } catch (...) { /* Allocation/read failures leave Android's own policy in control. */ }
 }
 
+// Direct-only setup used for every HMA-scoped app: load the same UID/view
+// policy but never install a user-space prctl hook. The filter is installed
+// before Android's own app seccomp policy and stacks with it.
+void HmaUidFilter::prepareDirect(zygisk::Api* api, int uid, bool includeUidRules,
+        int viewUid) noexcept {
+    if (uid < 0) return;
+    const int appId = uid % 100000;
+    const bool canFilterUid = appId >= 10000 && appId <= 19999;
+    const bool canView = appId >= 90000 && appId <= 99999;
+    if (!canFilterUid && !canView) return;
+    if (api->getFlags() & zygisk::PROCESS_GRANTED_ROOT) return;
+
+    try {
+        std::vector<uint32_t> hidden;
+        int policyUid = viewUid;
+        if (policyUid < 0 || policyUid % 100000 < 10000 || policyUid % 100000 > 19999) {
+            policyUid = canFilterUid ? uid : -1;
+        }
+        const int uidRuleUid = canFilterUid ? uid : policyUid;
+        const bool hasHidden = includeUidRules && uidRuleUid >= 0 &&
+            read_rules(uidRuleUid, hidden);
+        hma_view::Policy viewPolicy;
+        const bool hasView = policyUid >= 0 &&
+            hma_view::load(uint32_t(policyUid), viewPolicy);
+        if (!hasHidden && !hasView) return;
+
+        hidden_ = std::move(hidden);
+        view_ = hasView;
+        viewUid_ = hasView ? policyUid : -1;
+        api_ = api;
+        uid_ = uid;
+        installDirectly();
+    } catch (...) {
+        /* Allocation/read failures leave Android's own policy in control. */
+    }
+}
+
 // App zygotes and some isolated services are forked after Android's normal
 // per-app seccomp hook may already have run (or after Zygisk has restored its
 // own hooks). Install HMA's notification filter eagerly instead of waiting for

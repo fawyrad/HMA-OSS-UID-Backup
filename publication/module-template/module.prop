@@ -1,9 +1,9 @@
 id=hma_oss_zygisk
-name=HMA-OSS-179 UID 6.0.2
-version=HMA-OSS-179-UID-6.0.2
-versionCode=7306002
+name=HMA-OSS-179 UID 6.0.3
+version=HMA-OSS-179-UID-6.0.3
+versionCode=7306003
 minSdkVersion=29
 author=frknkrc44; local UID/IME preset; FuseFixer by 5ec1cff; xiaoman
-description=HMA-OSS-179 UID 6.0.2 (IME preset) + FuseFixer r38: hide app lists and fix Android/data package-name leaks on Android 12+.
+description=HMA-OSS-179 UID 6.0.3 (IME preset) + FuseFixer r38: hide app lists and fix Android/data package-name leaks on Android 12+.
 entrypoint=org.frknkrc44.hma_oss.zygote.ZygoteEntry
 attachNativeLibs=false

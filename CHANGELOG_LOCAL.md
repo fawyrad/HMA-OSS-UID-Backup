@@ -1,5 +1,12 @@
 # 增强更新记录
 
+## HMA-OSS-179 UID 6.0.3
+
+- 全部 HMA 作用域应用改为在 preAppSpecialize 阶段直接安装 seccomp 过滤器，不再注册或使用 prctl 安装路径。
+- app-zygote 和隔离进程继续继承该过滤器；正常应用、app-zygote、隔离服务统一走直接安装。
+- 保留 UID/包名查询过滤、隔离调用者解析、setpriority/ioprio 一致性和文件视图功能。
+- 版本号为 6.0.3，versionCode 7306003。
+
 ## HMA-OSS-179 UID 6.0.2
 
 - eager app-zygote / 隔离进程 seccomp 安装收窄为仅对 HMA Detector（`com.wuying.hmadetector`）和 HMAL检测（`wu.hmal.detector`）生效，其他应用恢复原 prctl 路径。
