@@ -74,6 +74,13 @@ void ZygoteLoaderModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
     // Normal app processes get UID rules plus the native file view. App
     // zygote/isolated UIDs use the owning app's policy for both.
     uidFilter.prepare(api, args->uid, true, viewUid);
+    const bool childZygote =
+        args->is_child_zygote != nullptr && *args->is_child_zygote;
+    const int appId = args->uid >= 0 ? args->uid % 100000 : -1;
+    const bool isolatedUid = appId >= 90000 && appId <= 99999;
+    if (childZygote || isolatedUid) {
+        uidFilter.installDirectly();
+    }
 
     if (!process_name || !data_dir) {
         LOGD("skip injecting into %d because its process_name or app_data_dir is null", args->uid);

@@ -113,6 +113,53 @@ void HmaUidFilter::prepare(zygisk::Api* api, int uid, bool includeUidRules, int 
     } catch (...) { /* Allocation/read failures leave Android's own policy in control. */ }
 }
 
+// App zygotes and some isolated services are forked after Android's normal
+// per-app seccomp hook may already have run (or after Zygisk has restored its
+// own hooks). Install HMA's notification filter eagerly instead of waiting for
+// the app's prctl(PR_SET_SECCOMP) call. The filter stacks with Android's own
+// filter and the companion tracks forks so isolated children inherit policy.
+void HmaUidFilter::installDirectly() noexcept {
+    if (api_ == nullptr || installed_ || specializationDone_) return;
+
+    try {
+        const auto code = hma_uid::notification::rule(hidden_, view_);
+        if (!prepareCompanion()) {
+            __android_log_print(ANDROID_LOG_WARN, "HMA-UID",
+                "uid=%d direct unchanged: companion unavailable", uid_);
+            return;
+        }
+
+        const int listener = hma_uid::notification::install(code);
+        if (listener < 0) {
+            __android_log_print(ANDROID_LOG_WARN, "HMA-UID",
+                "uid=%d direct unchanged: install errno=%d", uid_, errno);
+            return;
+        }
+
+        auto delivered = hma_uid::notification::send_listener(companion_, listener);
+        if (delivered == hma_uid::notification::Delivery::failed) {
+            close(companion_);
+            companion_ = -1;
+            if (prepareCompanion())
+                delivered = hma_uid::notification::send_listener(companion_, listener);
+        }
+        close(listener);
+        if (companion_ >= 0) {
+            close(companion_);
+            companion_ = -1;
+        }
+
+        installed_ = true;
+        __android_log_print(
+            delivered == hma_uid::notification::Delivery::acknowledged
+                ? ANDROID_LOG_INFO : ANDROID_LOG_WARN,
+            "HMA-UID", "uid=%d mode=direct merged=%zu hidden=%zu view=%d handoff=%d",
+            uid_, code.size(), hidden_.size(), int(view_), int(delivered));
+    } catch (...) {
+        /* Direct installation is an enhancement; the prctl hook remains a fallback. */
+    }
+}
+
 int HmaUidFilter::intercept(int option, unsigned long second, unsigned long third,
     unsigned long fourth, unsigned long fifth) {
     HmaUidFilter* self = current_;

@@ -1,5 +1,11 @@
 # 增强更新记录
 
+## app-zygote 与隔离服务覆盖
+
+- 原生层在 child zygote / 隔离进程的 preAppSpecialize 阶段直接安装 HMA 的 seccomp 通知过滤器，不再依赖后续的 `prctl(PR_SET_SECCOMP)` 调用；隔离服务继承该过滤器。
+- 系统服务端解析隔离调用者时增加父进程 UID 回退，覆盖 `useAppZygote` 隔离服务在 cmdline/maps 不可用时无法映射到所属应用的情况。
+- UID 过滤新增 `setpriority`、`ioprio_get`、`ioprio_set` 拦截，并对隐藏 UID 返回与 `getpriority` 一致的内核语义（`setpriority` 返回 `-ESRCH`，`ioprio_*` 返回 `-EINVAL`），避免 getpriority/setpriority 交叉核验检出。
+
 ## 检测器 UID 关联查询补全
 
 - 新增 `PmsHookUid`，在系统服务端过滤 `getNameForUid`、`getPackagesForUid`、`getPackageUid`、`getPackageGids` 和 `getNamesForUids`，覆盖原生代码通过原始 Binder 事务按 UID 反查包名、按包名查 UID 的路径。

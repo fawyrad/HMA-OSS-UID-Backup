@@ -8,6 +8,10 @@
 #include <unistd.h>
 #include <cstring>
 
+#ifndef IOPRIO_WHO_USER
+#define IOPRIO_WHO_USER 3
+#endif
+
 // Protocol/notification strategy adapted from longze777/UID- 32b9924,
 // Apache-2.0. Target membership remains the caller's own HMA snapshot.
 namespace hma_uid::notification {
@@ -66,6 +70,26 @@ inline std::vector<sock_filter> rule(const std::vector<uint32_t>& hidden, bool v
         BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW),
         BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF),
     };
+    auto addHiddenUidCheck = [&code](unsigned int nr, unsigned int who) {
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, nr, 0, 4));
+        code.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS, offsetof(seccomp_data, args[0])));
+        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, who, 0, 1));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_USER_NOTIF));
+        code.push_back(BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ALLOW));
+    };
+    // Keep UID-priority queries consistent: hiding only getpriority while
+    // leaving setpriority/ioprio visible is itself an observable fingerprint.
+    code.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS, offsetof(seccomp_data, nr)));
+#ifdef __NR_setpriority
+    addHiddenUidCheck(__NR_setpriority, PRIO_USER);
+#endif
+#ifdef __NR_ioprio_get
+    addHiddenUidCheck(__NR_ioprio_get, IOPRIO_WHO_USER);
+#endif
+#ifdef __NR_ioprio_set
+    addHiddenUidCheck(__NR_ioprio_set, IOPRIO_WHO_USER);
+#endif
+
     // Existing ALLOW paths fall through to these tests. Only the four seccomp
     // notification ioctl requests are delegated; all other ioctl traffic stays
     // in the kernel. This is needed to service app-owned listener descriptors.

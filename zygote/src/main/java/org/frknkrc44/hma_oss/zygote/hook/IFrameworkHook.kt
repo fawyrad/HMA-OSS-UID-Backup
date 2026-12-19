@@ -46,8 +46,17 @@ interface IFrameworkHook {
         // identity. Resolve their owning package from /proc so the same HMA
         // scope applies to them as to the app that created them.
         if (callingUid == Binder.getCallingUid()) {
-            IsolatedProcessResolver.resolve(callingUid, Binder.getCallingPid())?.let {
+            val pid = Binder.getCallingPid()
+            IsolatedProcessResolver.resolve(callingUid, pid)?.let {
                 return arrayOf(it)
+            }
+            IsolatedProcessResolver.resolveOwnerUid(callingUid, pid)?.let { ownerUid ->
+                val ownerPackages = service.dataHolder.getOrPutUidPackageCache(ownerUid) {
+                    UidPackageResolution.guard {
+                        binderLocalScope { service.pms.getPackagesForUid(ownerUid) }
+                    }
+                }
+                if (ownerPackages.isNotEmpty()) return ownerPackages
             }
         }
         return packages

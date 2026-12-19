@@ -41,6 +41,38 @@ object IsolatedProcessResolver {
         return packageName
     }
 
+    /**
+     * useAppZygote services are forked from an app zygote that runs with the
+     * owning application's UID. If /proc/<pid>/cmdline and maps do not expose
+     * the package, walking the immediate parent chain still gives us that UID.
+     */
+    fun resolveOwnerUid(uid: Int, pid: Int): Int? {
+        if (!isIsolatedUid(uid) || pid <= 0) return null
+
+        var currentPid = pid
+        repeat(3) {
+            val parentPid = readStatusField(currentPid, "PPid:")?.toIntOrNull() ?: return null
+            if (parentPid <= 1) return null
+
+            val ownerUid = readStatusField(parentPid, "Uid:")?.toIntOrNull() ?: return null
+            val appId = ownerUid % 100000
+            if (appId in 10000..19999) return ownerUid
+            if (appId !in 90000..99999) return null
+            currentPid = parentPid
+        }
+        return null
+    }
+
+    private fun readStatusField(pid: Int, field: String): String? =
+        runCatching {
+            File("/proc/$pid/status").readLines()
+                .firstOrNull { it.startsWith(field) }
+                ?.substring(field.length)
+                ?.trim()
+                ?.split(Regex("\\s+"))
+                ?.firstOrNull()
+        }.getOrNull()
+
     private fun resolveFromCmdline(pid: Int): String? {
         val raw = File("/proc/$pid/cmdline").readBytes().toString(Charsets.UTF_8)
         val processName = raw.substringBefore('\u0000').trim()

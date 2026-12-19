@@ -540,7 +540,17 @@ class Session {
             return watch(request.pid);
         }
         if(handleViewFile(request,response))return true;
-        if(call.nr!=__NR_getpriority)return true;
+        bool uidPriority = call.nr==__NR_getpriority;
+#ifdef __NR_setpriority
+        uidPriority = uidPriority||call.nr==__NR_setpriority;
+#endif
+#ifdef __NR_ioprio_get
+        uidPriority = uidPriority||call.nr==__NR_ioprio_get;
+#endif
+#ifdef __NR_ioprio_set
+        uidPriority = uidPriority||call.nr==__NR_ioprio_set;
+#endif
+        if(!uidPriority)return true;
         uint32_t action=SECCOMP_RET_ALLOW;std::shared_ptr<ListenerCarrier> carrier;
         for(auto program=state.installed.rbegin();program!=state.installed.rend();++program) {
             uint32_t result;if(!evaluate(*program->program,call,result))return false;
@@ -558,7 +568,17 @@ class Session {
             response.flags=0;response.error=-ENOSYS;return true;
         }
         if(action!=SECCOMP_RET_ALLOW&&action!=SECCOMP_RET_LOG)return false;
-        if(hidden(call)){response.flags=0;response.error=-ESRCH;}
+        if(hidden(call)) {
+            response.flags=0;
+            bool ioprio=false;
+#ifdef __NR_ioprio_get
+            ioprio = ioprio||call.nr==__NR_ioprio_get;
+#endif
+#ifdef __NR_ioprio_set
+            ioprio = ioprio||call.nr==__NR_ioprio_set;
+#endif
+            response.error=ioprio?-EINVAL:-ESRCH;
+        }
         return true;
     }
 public:
