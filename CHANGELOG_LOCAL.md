@@ -14,7 +14,7 @@
 - 模块把开关状态同步到原生标志文件，MediaProvider 进程启动时读取；关闭后不加载 FuseFixer hook，开启后恢复。
 - 切换开关后会自动重启 MediaProvider，让新的开关状态在下一个 MediaProvider 进程生效。
 - 每个作用应用新增独立的 `fuseFixerForApp` 开关，位于应用设置的 UID 过滤下方；默认开启，全局 FuseFixer 开关仍为总开关。
-- 模块会发布启用 FuseFixer 的目标 UID 列表，原生层按 FUSE 请求的调用方 UID 决定是否执行零宽路径修复；切换单个应用后会重启 MediaProvider。
+- 模块会发布禁用 FuseFixer 的目标 UID 列表，原生层按 FUSE 请求的调用方 UID 决定是否执行零宽路径修复；切换单个应用后会重启 MediaProvider，新安装的默认开启应用无需额外处理。
 - 应用管理列表在隐藏状态、UID 过滤状态后追加显示 FuseFixer 是否启用。
 
 ## ZygiskNext 默认设置

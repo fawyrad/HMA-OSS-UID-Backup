@@ -27,10 +27,10 @@ constexpr const char *kMediaProviderPackages[] = {
 };
 
 bool g_hasPerAppPolicy = false;
-std::unordered_set<unsigned int> g_enabledUids;
+std::unordered_set<unsigned int> g_disabledUids;
 
 void loadFuseFixerUidPolicy() {
-    g_enabledUids.clear();
+    g_disabledUids.clear();
     g_hasPerAppPolicy = false;
 
     DIR *directory = opendir("/data/misc");
@@ -41,7 +41,7 @@ void loadFuseFixerUidPolicy() {
         if (strncmp(entry->d_name, "hide_my_applist_", 16) != 0) continue;
 
         char path[384]{};
-        snprintf(path, sizeof(path), "/data/misc/%s/fusefixer_uids", entry->d_name);
+        snprintf(path, sizeof(path), "/data/misc/%s/fusefixer_disabled_uids", entry->d_name);
         FILE *file = fopen(path, "re");
         if (file == nullptr) continue;
 
@@ -69,7 +69,7 @@ void loadFuseFixerUidPolicy() {
         }
         fclose(file);
         if (valid) {
-            g_enabledUids = std::move(uids);
+            g_disabledUids = std::move(uids);
             g_hasPerAppPolicy = true;
             break;
         }
@@ -164,7 +164,7 @@ bool fusefixer_bridge_is_enabled_by_config() {
 
 bool fusefixer_bridge_is_enabled_for_uid(unsigned int uid) {
     // Keep the old behavior if an older configuration has no UID policy file.
-    return !g_hasPerAppPolicy || g_enabledUids.find(uid) != g_enabledUids.end();
+    return !g_hasPerAppPolicy || g_disabledUids.find(uid) == g_disabledUids.end();
 }
 
 void fusefixer_bridge_prepare() {
