@@ -347,12 +347,24 @@ class Session {
             const std::string name=rest.substr(slash+1).substr(0,rest.substr(slash+1).find('/'));
             if(containsName(hiddenPackages_,name))return true;
         }
+        for(const char* root: {"/data/media/0/Android/media/",
+                               "/storage/emulated/0/Android/media/",
+                               "/storage/self/primary/Android/media/"}) {
+            const size_t rootLength=strlen(root);
+            if(path.rfind(root,0)!=0)continue;
+            const std::string rest=path.substr(rootLength);
+            const std::string name=rest.substr(0,rest.find('/'));
+            if(containsName(hiddenPackages_,name))return true;
+        }
         return false;
     }
     int dataDirectoryKind(std::string path) const {
         path=stripTrailingSlashes(std::move(path));
         if(path=="/data/app")return 1;
         if(path=="/data/data")return 2;
+        if(path=="/data/media/0/Android/media" ||
+           path=="/storage/emulated/0/Android/media" ||
+           path=="/storage/self/primary/Android/media")return 2;
         for(const char* root: {"/data/user/","/data/user_de/","/data/misc/profiles/cur/"}) {
             const size_t rootLength=strlen(root);
             if(path.rfind(root,0)!=0)continue;

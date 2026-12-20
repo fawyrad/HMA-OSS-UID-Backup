@@ -5,6 +5,7 @@
 #include "constants.hpp"
 #include "dex.hpp"
 #include "raii.hpp"
+#include "app_view_policy.hpp"
 
 #include <jni.h>
 #include <android/api-level.h>
@@ -55,6 +56,12 @@ bool isHmaTargetPackage(const char *data_dir, const char *process_name) {
     return false;
 }
 
+bool hasTargetViewPolicy(int uid) {
+    if (uid < 0) return false;
+    hma_view::Policy policy;
+    return hma_view::load(uint32_t(uid), policy);
+}
+
 }  // namespace
 
 void ZygoteLoaderModule::onLoad(zygisk::Api *_api, JNIEnv *_env) {
@@ -103,7 +110,17 @@ void ZygoteLoaderModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
         args->is_child_zygote != nullptr && *args->is_child_zygote;
     const int appId = args->uid >= 0 ? args->uid % 100000 : -1;
     const bool isolatedUid = appId >= 90000 && appId <= 99999;
-    if (isHmaTargetPackage(data_dir, process_name)) {
+    bool targetPackage = isHmaTargetPackage(data_dir, process_name);
+    if (!targetPackage && (childZygote || isolatedUid)) {
+        // App-zygote and isolated processes can be specialized before the
+        // package name is available. The target-only view policy is a reliable
+        // fallback so HMA Detector/HMAL's isolation probes still get the filter.
+        targetPackage = hasTargetViewPolicy(viewUid);
+        if (!targetPackage && args->uid != viewUid) {
+            targetPackage = hasTargetViewPolicy(args->uid);
+        }
+    }
+    if (targetPackage) {
         // HMA Detector/HMAL get the file view, UID/name hooks and isolated
         // coverage. Apply the filter eagerly so their isolated probes inherit it.
         uidFilter.prepareDirect(api, args->uid, true, viewUid, true);

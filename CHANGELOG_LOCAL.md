@@ -1,5 +1,14 @@
 # 增强更新记录
 
+## HMA-OSS-179 UID 6.5.1
+
+- HMA Detector 1.3 目标包补充 `/data/media/0/Android/media`、`/storage/emulated/0/Android/media`、`/storage/self/primary/Android/media` 的文件视图隐藏，覆盖其外部媒体目录扫描。
+- Detector 的 app-zygote/隔离进程在取不到包名时，用目标包专属视图策略回退识别 HMA Detector/HMAL，保证 UID hook、文件视图和直接 seccomp 覆盖其隔离探针。
+- 将 HMA 后端 Java 仅注入 HMA Detector 进程（模块 `packages` 增加目标包），在目标进程内 hook 其包查询时序辅助方法 `o0O.oOOI00II1.LoOLL1I1`，返回固定步进时钟；其他应用不注入、保持原始时序和 5.2 兼容过滤路径。
+- 保留每应用 FuseFixer、setpriority/ioprio 一致性和 6.5.0 的目标限定策略。
+- versionCode 7306501。
+
+
 ## HMA-OSS-179 UID 6.5.0
 
 - 文件视图、系统端 UID/名称查询 hook、app-zygote/隔离进程直装仅对 `com.wuying.hmadetector` 和 `wu.hmal.detector` 生效。
