@@ -12,7 +12,6 @@ import com.v7878.r8.annotations.DoNotShrinkType;
 import com.v7878.zygisk.ZygoteLoader;
 
 import org.frknkrc44.hma_oss.common.BuildConfig;
-import org.frknkrc44.hma_oss.zygote.service.HmaDetectorTimingHook;
 import org.frknkrc44.hma_oss.zygote.service.SystemServerHook;
 
 import java.util.Locale;
@@ -37,10 +36,6 @@ public class ZygoteEntry {
     @DoNotObfuscate
     @DoNotShrink
     public static void main() throws Throwable {
-        if ("com.wuying.hmadetector".equals(ZygoteLoader.getPackageName())) {
-            HmaDetectorTimingHook.INSTANCE.install();
-            return;
-        }
         try {
             SystemServerHook.init();
         } catch (Throwable th) {

@@ -21,14 +21,10 @@ import java.util.concurrent.ConcurrentHashMap
 
 class BulkHooker {
     var hooksWasCrashed = false
-    var classLoader: ClassLoader? = null
 
     internal val hooks = ConcurrentHashMap<String, MutableSet<HookElement>>()
 
     internal fun isHookAvailable(clazz: String, method: String) = findHookElement(clazz, method) != null
-
-    private fun loadClass(clazz: String): Class<*> =
-        (classLoader ?: SystemServerHook.classLoader).loadClass(clazz)
 
     private fun findHookElement(clazz: String, method: String) =
         hooks[clazz]?.firstOrNull { it.methodName == method }
@@ -250,7 +246,7 @@ class BulkHooker {
         if (hooksWasCrashed) return false
 
         var curClazz = try {
-            loadClass(clazz)
+            SystemServerHook.classLoader.loadClass(clazz)
         } catch (ex: ClassNotFoundException) {
             logE(ZygoteEntry.TAG, ex) { "Class $clazz not found" }
             return false
@@ -303,7 +299,7 @@ class BulkHooker {
     ): Executable? {
         for (clazz in clazzNames) {
             var curClazz = try {
-                loadClass(clazz)
+                SystemServerHook.classLoader.loadClass(clazz)
             } catch (ex: ClassNotFoundException) {
                 logD(ZygoteEntry.TAG, ex) { "Class $clazz not found" }
                 continue

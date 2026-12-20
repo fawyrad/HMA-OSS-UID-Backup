@@ -1,5 +1,13 @@
 # 增强更新记录
 
+## HMA-OSS-179 UID 6.5.2
+
+- 撤回 6.5.1 对 HMA Detector 目标进程的 HMA 后端 Java 注入及包查询时序 hook，修复打开 HMA Detector 时闪退。
+- 保留 6.5.1 的 `/data/media/0/Android/media` 等媒体目录文件视图隐藏，以及 app-zygote 识别回退。
+- 其他应用继续使用 5.2 兼容路径；保留每应用 FuseFixer 和 setpriority/ioprio 一致性。
+- versionCode 7306502。
+
+
 ## HMA-OSS-179 UID 6.5.1
 
 - HMA Detector 1.3 目标包补充 `/data/media/0/Android/media`、`/storage/emulated/0/Android/media`、`/storage/self/primary/Android/media` 的文件视图隐藏，覆盖其外部媒体目录扫描。
