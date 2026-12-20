@@ -136,6 +136,23 @@ class PmsHookUid : IFrameworkHook {
                     service.increasePMFilterCount(callers.first(), filteredEntryCount)
                 }
             }
+
+            hookAfter(
+                packageManagerClasses,
+                arrayOf("getAllPackages"),
+                0,
+            ) { methodName, _, hookData ->
+                val callers = getTargetCallers()
+                if (callers.isEmpty()) return@hookAfter
+
+                val original = hookData.result
+                val filtered = filterHiddenPackages(original, callers)
+                if (filtered !== original) {
+                    hookData.result = filtered
+                    logD(TAG) { "@$methodName: filtered package enumeration for ${callers.contentToString()}" }
+                    service.increasePMFilterCount(callers.first())
+                }
+            }
         }
     }
 }

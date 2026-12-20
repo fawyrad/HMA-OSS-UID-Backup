@@ -14,7 +14,7 @@
 - **输入法伪装值可选。** 在“设置预设 → 输入法”中可把 `DEFAULT_INPUT_METHOD` 的返回值改为本机已安装的厂商预置输入法；默认自动优先选择对目标应用可见的系统输入法，避免隐藏第三方输入法后被 Duck Detector / Mapl 报告 Gboard 不在系统内。
 - **合并 FuseFixer，可独立开关。** 可选合并后的 ARM64 Zygisk 原生后端同时负责 HMA 和 FuseFixer；在 Android 12+ 上修复 MediaProvider 的 Android/data 包名存在性泄露。设置中有全局 FuseFixer 开关，每个作用应用也有独立的 FuseFixer 开关，应用管理列表会显示 FuseFixer 状态；切换后会重启 MediaProvider。只有一个模块、一个 `zygisk/arm64-v8a.so`。
 - **通用应用文件视图（实验）。** 为 HMA 作用域内的应用在原生层按各自隐藏规则过滤 `/data/app`、`/data/user`、`/data/data` 等文件观察，使 HMA Detector、HMAL 检测器看到的文件视图与隐藏后的包列表一致；该适配不依赖 UID 过滤开关。
-- **管理器与后端完整刷入包。** 在 SukiSU Nova 中刷入 ZIP，一次完成配套更新，管理器标题为 `HMA-OSS UID`，模块列表显示 `HMA-OSS-179 UID 6.5.3`。
+- **管理器与后端完整刷入包。** 在 SukiSU Nova 中刷入 ZIP，一次完成配套更新，管理器标题为 `HMA-OSS UID`，模块列表显示 `HMA-OSS-179 UID 6.5.4`。
 - **管理器配置迁移。** 签名切换时备份原管理器配置，安装配套管理器后恢复配置，并提供恢复入口。
 
 ## 上游更新
@@ -23,7 +23,7 @@
 
 ## 使用方式
 
-1. 从本仓库 Releases 下载 `HMA-OSS-179-UID-6.5.3.zip`，在 SukiSU Nova 中刷入并重启。
+1. 从本仓库 Releases 下载 `HMA-OSS-179-UID-6.5.4.zip`，在 SukiSU Nova 中刷入并重启。
 2. 打开配套 `HMA-OSS UID` 管理器，按日常需求设置作用应用和隐藏列表。
 3. 在“设置”中开启或关闭全局“UID 过滤”总开关，并查看真实的已配置应用总数；在“默认隐藏配置”中可配置新装应用的默认 UID 过滤开关。
 4. 在“应用管理”中查看每个应用的 `✅✅` / `✅❌` 真实状态，点进详情即可在“伪装安装来源”下方独立开关“UID过滤”，调整后关闭并重新启动目标应用即可生效（无需重启手机）。

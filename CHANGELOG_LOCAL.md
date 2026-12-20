@@ -1,5 +1,13 @@
 # 增强更新记录
 
+## HMA-OSS-179 UID 6.5.4
+
+- 为系统端 package_native 与 IPackageManager 增加 `getAllPackages` 目标调用者过滤，阻止 HMA Detector 通过原生包枚举拿到被隐藏包名，再反查 UID。
+- 继续对 HMA Detector 关闭进程内 UID 优先级过滤；文件视图、系统端 UID/名称 hook 和 app-zygote 回退识别保留。
+- 其他应用保持 5.2 兼容路径；每应用 FuseFixer、setpriority/ioprio 一致性保留。
+- versionCode 7306504。
+
+
 ## HMA-OSS-179 UID 6.5.3
 
 - 对 HMA Detector 目标进程关闭 UID 优先级过滤规则，只保留文件视图与系统端包/UID 名称 hook，避免检测器通过进程内 getpriority/setpriority/ioprio 行为列出被隐藏 UID。

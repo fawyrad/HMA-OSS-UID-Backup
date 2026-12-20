@@ -67,5 +67,26 @@ interface IFrameworkHook {
     fun getTargetCallers(): Array<String> =
         getPackagesForUidLocal().filter { HmaTargets.isTarget(it) }.toTypedArray()
 
+    fun filterHiddenPackages(result: Any?, callers: Array<String>): Any? {
+        if (callers.isEmpty()) return result
+        return when (result) {
+            is Array<*> -> {
+                val packages = result.filterIsInstance<String>()
+                val filtered = packages.filterNot { pkg ->
+                    callers.any { service.shouldHide(it, pkg) }
+                }
+                if (filtered.size == packages.size) result else filtered.toTypedArray()
+            }
+            is Iterable<*> -> {
+                val packages = result.filterIsInstance<String>()
+                val filtered = packages.filterNot { pkg ->
+                    callers.any { service.shouldHide(it, pkg) }
+                }
+                if (filtered.size == packages.size) result else filtered
+            }
+            else -> result
+        }
+    }
+
     fun handleSettings(caller: String, replacementItem: ReplacementItem): ReplacementItem? = null
 }
