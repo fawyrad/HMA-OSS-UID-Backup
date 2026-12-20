@@ -1,5 +1,13 @@
 # 增强更新记录
 
+## HMA-OSS-179 UID 6.5.3
+
+- 对 HMA Detector 目标进程关闭 UID 优先级过滤规则，只保留文件视图与系统端包/UID 名称 hook，避免检测器通过进程内 getpriority/setpriority/ioprio 行为列出被隐藏 UID。
+- HMA Detector 的文件视图继续有效，仍覆盖 `/data/app`、`/data/user/0`、`/data/data` 和 Android/media 路径。
+- 其他目标 HMAL 和普通应用保持原有行为；每应用 FuseFixer、setpriority/ioprio 一致性保留。
+- versionCode 7306503。
+
+
 ## HMA-OSS-179 UID 6.5.2
 
 - 撤回 6.5.1 对 HMA Detector 目标进程的 HMA 后端 Java 注入及包查询时序 hook，修复打开 HMA Detector 时闪退。

@@ -55,7 +55,6 @@ inline std::vector<sock_filter> rule(const std::vector<uint32_t>& hidden, bool v
 #else
 #error Unsupported notification ABI
 #endif
-    (void)hidden; // Membership is checked in the root companion, not globally denied.
     std::vector<sock_filter> code={
         BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(seccomp_data,arch)),
         BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,arch,1,0),
@@ -79,16 +78,21 @@ inline std::vector<sock_filter> rule(const std::vector<uint32_t>& hidden, bool v
     };
     // Keep UID-priority queries consistent: hiding only getpriority while
     // leaving setpriority/ioprio visible is itself an observable fingerprint.
+    // A view-only policy has no hidden UID list and must not intercept these
+    // syscalls; otherwise a detector can identify the filter by its priority
+    // syscall pattern even without seeing any hidden app.
     code.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS, offsetof(seccomp_data, nr)));
+    if (!hidden.empty()) {
 #ifdef __NR_setpriority
-    addHiddenUidCheck(__NR_setpriority, PRIO_USER);
+        addHiddenUidCheck(__NR_setpriority, PRIO_USER);
 #endif
 #ifdef __NR_ioprio_get
-    addHiddenUidCheck(__NR_ioprio_get, IOPRIO_WHO_USER);
+        addHiddenUidCheck(__NR_ioprio_get, IOPRIO_WHO_USER);
 #endif
 #ifdef __NR_ioprio_set
-    addHiddenUidCheck(__NR_ioprio_set, IOPRIO_WHO_USER);
+        addHiddenUidCheck(__NR_ioprio_set, IOPRIO_WHO_USER);
 #endif
+    }
 
     // Existing ALLOW paths fall through to these tests. Only the four seccomp
     // notification ioctl requests are delegated; all other ioctl traffic stays
@@ -104,11 +108,13 @@ inline std::vector<sock_filter> rule(const std::vector<uint32_t>& hidden, bool v
     code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
     code.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(seccomp_data,nr)));
     if (view) {
-        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_getpriority,0,4));
-        code.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(seccomp_data,args[0])));
-        code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,PRIO_USER,0,1));
-        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
-        code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW));
+        if (!hidden.empty()) {
+            code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_getpriority,0,4));
+            code.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(seccomp_data,args[0])));
+            code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,PRIO_USER,0,1));
+            code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
+            code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW));
+        }
         code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_getdents64,0,1));
         code.push_back(BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_USER_NOTIF));
         code.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_newfstatat,0,1));

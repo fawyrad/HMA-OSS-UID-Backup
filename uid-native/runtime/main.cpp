@@ -30,30 +30,39 @@ bool supportsFuseFixer() {
     return apiLevel <= 0 || apiLevel >= 31;
 }
 
+bool matchesPackage(const char *data_dir, const char *process_name, const char *package) {
+    const size_t package_len = strlen(package);
+    if (process_name != nullptr &&
+        strncmp(process_name, package, package_len) == 0 &&
+        (process_name[package_len] == '\0' || process_name[package_len] == ':')) {
+        return true;
+    }
+    if (data_dir != nullptr) {
+        const char *end = data_dir + strlen(data_dir);
+        while (end > data_dir && end[-1] == '/') --end;
+        const char *start = end;
+        while (start > data_dir && start[-1] != '/') --start;
+        if (static_cast<size_t>(end - start) == package_len &&
+            strncmp(start, package, package_len) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool isHmaTargetPackage(const char *data_dir, const char *process_name) {
     static const char *const packages[] = {
         "com.wuying.hmadetector",
         "wu.hmal.detector",
     };
     for (const char *package : packages) {
-        const size_t package_len = strlen(package);
-        if (process_name != nullptr &&
-            strncmp(process_name, package, package_len) == 0 &&
-            (process_name[package_len] == '\0' || process_name[package_len] == ':')) {
-            return true;
-        }
-        if (data_dir != nullptr) {
-            const char *end = data_dir + strlen(data_dir);
-            while (end > data_dir && end[-1] == '/') --end;
-            const char *start = end;
-            while (start > data_dir && start[-1] != '/') --start;
-            if (static_cast<size_t>(end - start) == package_len &&
-                strncmp(start, package, package_len) == 0) {
-                return true;
-            }
-        }
+        if (matchesPackage(data_dir, process_name, package)) return true;
     }
     return false;
+}
+
+bool isHmaDetectorPackage(const char *data_dir, const char *process_name) {
+    return matchesPackage(data_dir, process_name, "com.wuying.hmadetector");
 }
 
 bool hasTargetViewPolicy(int uid) {
@@ -111,6 +120,7 @@ void ZygoteLoaderModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
     const int appId = args->uid >= 0 ? args->uid % 100000 : -1;
     const bool isolatedUid = appId >= 90000 && appId <= 99999;
     bool targetPackage = isHmaTargetPackage(data_dir, process_name);
+    bool fallbackTarget = false;
     if (!targetPackage && (childZygote || isolatedUid)) {
         // App-zygote and isolated processes can be specialized before the
         // package name is available. The target-only view policy is a reliable
@@ -119,11 +129,16 @@ void ZygoteLoaderModule::preAppSpecialize(zygisk::AppSpecializeArgs *args) {
         if (!targetPackage && args->uid != viewUid) {
             targetPackage = hasTargetViewPolicy(args->uid);
         }
+        fallbackTarget = targetPackage;
     }
     if (targetPackage) {
         // HMA Detector/HMAL get the file view, UID/name hooks and isolated
         // coverage. Apply the filter eagerly so their isolated probes inherit it.
-        uidFilter.prepareDirect(api, args->uid, true, viewUid, true);
+        // HMA Detector's native UID probe sees the in-process UID filter as
+        // an anomaly and can list the hidden UIDs. Give that detector the file
+        // view and system-side hooks only, without the UID-priority filter.
+        const bool includeUidRules = !fallbackTarget && !isHmaDetectorPackage(data_dir, process_name);
+        uidFilter.prepareDirect(api, args->uid, includeUidRules, viewUid, true);
     } else if (!childZygote && !isolatedUid) {
         // Everything else keeps the proven 5.2 prctl merge path and has no
         // file-view policy (the publisher only creates one for target packages).
